@@ -1,6 +1,6 @@
 [package]
 name = "dash"
-version = "1.3.2"
+version = "1.3.3"
 description = "Dash — quick-capture to-do app"
 authors = ["michi-121"]
 edition = "2021"

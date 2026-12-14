@@ -2,6 +2,10 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.3.3] — 2026-12-14
+### Changed
+- Dash now looks for updates at its new address on GitHub (github.com/michi-121/dash). Nothing else changes.
+
 ## [1.3.2] — 2026-12-08
 ### Changed
 - Clicking outside a task you are editing cancels the edit.
