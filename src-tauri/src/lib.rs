@@ -36,12 +36,12 @@ const QUICK_LABEL: &str = "quick";
 const MAIN_LABEL: &str = "main";
 
 /// Where a newer version is downloaded. Fixed here: the UI never names a URL.
-const DOWNLOAD_PAGE: &str = "https://github.com/gaggi32/dash/releases/latest";
+const DOWNLOAD_PAGE: &str = "https://github.com/michi-121/dash/releases/latest";
 /// The update check reads this (no token, so the repo has to be public).
-const LATEST_RELEASE: &str = "https://api.github.com/repos/gaggi32/dash/releases/latest";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/michi-121/dash/releases/latest";
 /// The recent releases, newest first: read only when a newer one is out, for
 /// the notes of every version the update brings.
-const RELEASE_LIST: &str = "https://api.github.com/repos/gaggi32/dash/releases?per_page=20";
+const RELEASE_LIST: &str = "https://api.github.com/repos/michi-121/dash/releases?per_page=20";
 
 /// One HTTP client for the process; used only by the update check.
 struct Http(reqwest::Client);

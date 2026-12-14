@@ -9,7 +9,7 @@ Your tasks stay on your own computer. No account, no cloud, no tracking.
 ## Download
 
 Get the newest version from the
-[releases page](https://github.com/gaggi32/dash/releases/latest):
+[releases page](https://github.com/michi-121/dash/releases/latest):
 
 | System | File |
 | --- | --- |

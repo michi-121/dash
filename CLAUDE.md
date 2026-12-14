@@ -72,7 +72,7 @@ the PC.
   three.
 - The repo is public (since 2026-11-17; recreated that day so no pre-rewrite
   commits remain). The update check reads
-  `api.github.com/repos/gaggi32/dash/releases/latest` without a token, and the
+  `api.github.com/repos/michi-121/dash/releases/latest` without a token, and the
   in-app updater (`install_update`, main window only) reads
   `releases/latest/download/latest.json`, so both need the repo public.
 
