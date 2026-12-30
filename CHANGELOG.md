@@ -2,6 +2,12 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.4.0] — 2026-12-30
+### Added
+- Mark a task as important with the star, in the list or while adding it (also in quick-add). Important tasks stay at the top of every list and folder until they are done.
+### Changed
+- If you share your list with other Windows accounts that have their own copy of Dash, update Dash there too: older versions can't open the shared list any more.
+
 ## [1.3.3] — 2026-12-14
 ### Changed
 - Dash now looks for updates at its new address on GitHub (github.com/michi-121/dash). Nothing else changes.
