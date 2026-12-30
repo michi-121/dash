@@ -19,7 +19,7 @@ import { notifyChange, notifyDbChanged } from "./events";
  */
 
 const TASK_COLUMNS =
-  "title, due_date, completed, folder_id, notes, attachments, created_at, updated_at";
+  "title, due_date, completed, folder_id, notes, attachments, created_at, updated_at, important";
 
 interface FolderRow {
   id: number;
@@ -101,7 +101,7 @@ async function addTask(
   folderId: number | null,
 ): Promise<void> {
   await to.execute(
-    `INSERT INTO tasks (${TASK_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO tasks (${TASK_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       t.title,
       t.due_date,
@@ -111,6 +111,7 @@ async function addTask(
       t.attachments,
       t.created_at,
       t.updated_at,
+      t.important,
     ],
   );
 }
@@ -158,7 +159,7 @@ async function copySharedToMine(): Promise<Copied> {
   for (const { id, from: t } of update) {
     await to.execute(
       `UPDATE tasks SET due_date = $1, completed = $2, folder_id = $3, notes = $4,
-         attachments = $5, updated_at = $6 WHERE id = $7`,
+         attachments = $5, updated_at = $6, important = $7 WHERE id = $8`,
       [
         t.due_date,
         t.completed,
@@ -166,6 +167,7 @@ async function copySharedToMine(): Promise<Copied> {
         t.notes,
         t.attachments,
         t.updated_at,
+        t.important,
         id,
       ],
     );

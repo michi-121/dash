@@ -84,7 +84,8 @@ function newDb(): DatabaseSync {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       folder_id INTEGER, notes TEXT NOT NULL DEFAULT '',
-      attachments TEXT NOT NULL DEFAULT '[]');
+      attachments TEXT NOT NULL DEFAULT '[]',
+      important INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE folders (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')));
@@ -101,6 +102,7 @@ interface Seed {
   updated?: string;
   due?: string | null;
   done?: boolean;
+  important?: boolean;
   folder?: number | null;
   notes?: string;
   files?: string;
@@ -108,8 +110,8 @@ interface Seed {
 
 function seed(db: DatabaseSync, t: Seed) {
   db.prepare(
-    `INSERT INTO tasks (title, due_date, completed, folder_id, notes, attachments, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (title, due_date, completed, folder_id, notes, attachments, created_at, updated_at, important)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     t.title,
     t.due ?? null,
@@ -119,6 +121,7 @@ function seed(db: DatabaseSync, t: Seed) {
     t.files ?? "[]",
     t.created,
     t.updated ?? t.created,
+    t.important ? 1 : 0,
   );
 }
 
@@ -126,7 +129,7 @@ const all = (db: DatabaseSync) =>
   (
     db
       .prepare(
-        `SELECT t.title, t.due_date, t.completed, t.notes, t.attachments, t.created_at, t.updated_at, f.name AS folder
+        `SELECT t.title, t.due_date, t.completed, t.important, t.notes, t.attachments, t.created_at, t.updated_at, f.name AS folder
          FROM tasks t LEFT JOIN folders f ON f.id = t.folder_id ORDER BY t.id`,
       )
       .all() as Row[]
@@ -156,15 +159,15 @@ describe("stopping sharing with a copy", () => {
     mine.exec("INSERT INTO folders (name) VALUES ('Home'), ('school')");
     shared.exec("INSERT INTO folders (name) VALUES ('School'), ('Work')");
     const files = '[{"id":"17-0","name":"plan.pdf","size":3}]';
-    seed(shared, { title: "Worksheet", created: T2, updated: T3, due: "2026-12-01", folder: 1, notes: "Read it", files });
+    seed(shared, { title: "Worksheet", created: T2, updated: T3, due: "2026-12-01", folder: 1, notes: "Read it", files, important: true });
     seed(shared, { title: "Report", created: T2, done: true, folder: 2 });
     const before = all(shared);
 
     expect(await stopSharing(true)).toEqual({ added: 2, updated: 0 });
 
     expect(all(mine)).toEqual([
-      { title: "Worksheet", due_date: "2026-12-01", completed: 0, notes: "Read it", attachments: files, created_at: T2, updated_at: T3, folder: "school" },
-      { title: "Report", due_date: null, completed: 1, notes: "", attachments: "[]", created_at: T2, updated_at: T2, folder: "Work" },
+      { title: "Worksheet", due_date: "2026-12-01", completed: 0, important: 1, notes: "Read it", attachments: files, created_at: T2, updated_at: T3, folder: "school" },
+      { title: "Report", due_date: null, completed: 1, important: 0, notes: "", attachments: "[]", created_at: T2, updated_at: T2, folder: "Work" },
     ]);
     expect(world.copiedIds).toEqual(["17-0"]);
     expect(world.linked).toBe(false);
@@ -182,13 +185,13 @@ describe("stopping sharing with a copy", () => {
 
   it("updates a task to the newer version, and never to an older one", async () => {
     seed(mine, { title: "Old here", created: T1, notes: "old" });
-    seed(shared, { title: "Old here", created: T1, updated: T3, done: true, notes: "new", due: "2026-12-04" });
+    seed(shared, { title: "Old here", created: T1, updated: T3, done: true, important: true, notes: "new", due: "2026-12-04" });
     seed(mine, { title: "New here", created: T1, updated: T3, notes: "mine" });
     seed(shared, { title: "New here", created: T1, updated: T2, notes: "theirs" });
 
     expect(await stopSharing(true)).toEqual({ added: 0, updated: 1 });
     expect(all(mine)).toMatchObject([
-      { title: "Old here", completed: 1, notes: "new", due_date: "2026-12-04", updated_at: T3 },
+      { title: "Old here", completed: 1, important: 1, notes: "new", due_date: "2026-12-04", updated_at: T3 },
       { title: "New here", notes: "mine", updated_at: T3 },
     ]);
   });

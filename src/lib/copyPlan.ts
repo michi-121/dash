@@ -14,6 +14,7 @@ export interface StoredTask {
   title: string;
   due_date: string | null;
   completed: number;
+  important: number;
   folder_id: number | null;
   notes: string;
   attachments: string;

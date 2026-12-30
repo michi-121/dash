@@ -20,6 +20,7 @@ interface TaskRow {
   title: string;
   due_date: string | null;
   completed: number;
+  important: number;
   folder_id: number | null;
   notes: string;
   attachments: string;
@@ -70,6 +71,7 @@ function toTask(r: TaskRow): Task {
     title: r.title,
     dueDate: r.due_date,
     completed: !!r.completed,
+    important: !!r.important,
     folderId: r.folder_id,
     notes: r.notes,
     attachments: parseAttachments(r.attachments),
@@ -83,13 +85,14 @@ function toTask(r: TaskRow): Task {
 export async function createTask(input: NewTask): Promise<number> {
   const d = await db();
   const res = await d.execute(
-    "INSERT INTO tasks (title, due_date, folder_id, notes, attachments) VALUES ($1, $2, $3, $4, $5)",
+    "INSERT INTO tasks (title, due_date, folder_id, notes, attachments, important) VALUES ($1, $2, $3, $4, $5, $6)",
     [
       input.title.trim(),
       input.dueDate ?? null,
       input.folderId ?? null,
       input.notes ?? "",
       JSON.stringify(input.attachments ?? []),
+      input.important ? 1 : 0,
     ],
   );
   await notifyChange();
@@ -127,10 +130,12 @@ export async function listTasks(
 
   // For "due" sort, tasks without a due date sink to the bottom, then by date
   // ascending. SQLite sorts the boolean `due_date IS NULL` (0 before 1).
-  const order =
+  const by =
     sort === "due"
-      ? "ORDER BY due_date IS NULL, due_date ASC, created_at DESC"
-      : "ORDER BY created_at DESC, id DESC";
+      ? "due_date IS NULL, due_date ASC, created_at DESC"
+      : "created_at DESC, id DESC";
+  // Important tasks lead every view, but only while there is something to do.
+  const order = `ORDER BY (important = 1 AND completed = 0) DESC, ${by}`;
 
   const rows = await d.select<TaskRow[]>(
     `SELECT * FROM tasks ${where} ${order}`,
@@ -206,6 +211,15 @@ export async function setCompleted(id: number, completed: boolean): Promise<void
   await d.execute(
     "UPDATE tasks SET completed = $1, updated_at = datetime('now') WHERE id = $2",
     [completed ? 1 : 0, id],
+  );
+  await notifyChange();
+}
+
+export async function setImportant(id: number, important: boolean): Promise<void> {
+  const d = await db();
+  await d.execute(
+    "UPDATE tasks SET important = $1, updated_at = datetime('now') WHERE id = $2",
+    [important ? 1 : 0, id],
   );
   await notifyChange();
 }

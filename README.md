@@ -40,9 +40,9 @@ main window shows too.
 | Where | What |
 | --- | --- |
 | Anywhere | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> (<kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>Space</kbd> on a Mac) opens the quick-add box. Press it again to close it. |
-| Quick-add box | Type the task; <kbd>Enter</kbd> saves it and clears the box for the next one. The calendar button adds a due date, the folder button files it, the notes button adds notes and files (drop or paste them too). <kbd>Esc</kbd> or a click elsewhere closes it. |
+| Quick-add box | Type the task; <kbd>Enter</kbd> saves it and clears the box for the next one. The calendar button adds a due date, the folder button files it, the notes button adds notes and files (drop or paste them too), the star marks it as important. <kbd>Esc</kbd> or a click elsewhere closes it. |
 | Tray icon | Left-click opens the quick-add box. Right-click: **Open** (main window) and **Quit**. |
-| Main window | All / Active / Done; sort by newest or due date, or "Next week" for what is due in the next 7 days; folders on the left; edit a task in place; notes and attachments in the side panel. |
+| Main window | All / Active / Done; sort by newest or due date, or "Next week" for what is due in the next 7 days; folders on the left; the star keeps an important task at the top until it is done; edit a task in place; notes and attachments in the side panel. |
 
 Closing the main window keeps Dash running in the tray, so the hotkey keeps
 working. Use **Quit** in the tray menu to stop it.

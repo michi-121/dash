@@ -15,6 +15,7 @@ import {
   HomeIcon,
   CheckIcon,
   NotesIcon,
+  StarIcon,
 } from "../components/icons";
 import { createTask, listFolders, reopen } from "../lib/db";
 import { onDbChanged, onTasksChanged } from "../lib/events";
@@ -44,6 +45,7 @@ export default function QuickAdd() {
   const [folder, setFolder] = useState<number | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [panel, setPanel] = useState<Panel>(null);
+  const [important, setImportant] = useState(false);
   const [notes, setNotes] = useState("");
   const [notesOpen, setNotesOpen] = useState(false);
   const files = useAttachmentDraft();
@@ -70,6 +72,7 @@ export default function QuickAdd() {
     setTitle("");
     setDue(null);
     setFolder(null);
+    setImportant(false);
     setPanel(null);
     setNotes("");
     setNotesOpen(false);
@@ -90,7 +93,11 @@ export default function QuickAdd() {
   // Whether anything is typed or picked that was never sent. The folder alone
   // doesn't count: it sticks after a send so a run of tasks lands together.
   const hasDraft =
-    title.trim() !== "" || notes.trim() !== "" || due !== null || files.items.length > 0;
+    title.trim() !== "" ||
+    notes.trim() !== "" ||
+    due !== null ||
+    important ||
+    files.items.length > 0;
   const hasDraftRef = useRef(hasDraft);
   hasDraftRef.current = hasDraft;
 
@@ -158,6 +165,7 @@ export default function QuickAdd() {
         title: t,
         dueDate: due,
         folderId: folder,
+        important,
         notes: notes.trim(),
         attachments: files.items,
       });
@@ -170,13 +178,14 @@ export default function QuickAdd() {
     // The folder sticks so a run of tasks all land in the same place.
     setTitle("");
     setDue(null);
+    setImportant(false);
     setPanel(null);
     setNotes("");
     setNotesOpen(false);
     files.reset(false);
     setAdded((n) => n + 1);
     focusInput();
-  }, [title, due, folder, notes, files.items, files.reset]);
+  }, [title, due, folder, important, notes, files.items, files.reset]);
 
   const goHome = useCallback(async () => {
     await invoke("open_main");
@@ -211,14 +220,34 @@ export default function QuickAdd() {
             void files.add(f);
           })}
         >
+          <div className="line flex items-start gap-1">
           <input
             ref={inputRef}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="What needs doing?"
             autoFocus
-            className="line w-full bg-transparent px-2.5 pb-3 pt-2 text-[17px] text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-50 dark:placeholder:text-neutral-500"
+            className="min-w-0 flex-1 bg-transparent px-2.5 pb-3 pt-2 text-[17px] text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-50 dark:placeholder:text-neutral-500"
           />
+          <button
+          type="button"
+          onClick={() => {
+            setImportant((v) => !v);
+            focusInput();
+          }}
+          title={important ? "Not important" : "Mark important"}
+          aria-label="Important"
+          aria-pressed={important}
+          className={[
+            "mt-1 inline-flex shrink-0 items-center rounded-lg p-2 text-[13px]",
+            important
+              ? "accent-soft"
+              : "text-neutral-500 hover:bg-black/5 dark:text-neutral-400 dark:hover:bg-white/10",
+          ].join(" ")}
+        >
+          <StarIcon className="text-[16px]" fill={important ? "currentColor" : "none"} />
+        </button>
+          </div>
 
           <div
             style={delay(1)}

@@ -8,6 +8,7 @@ import {
   FolderIcon,
   NotesIcon,
   PaperclipIcon,
+  StarIcon,
   TrashIcon,
 } from "../components/icons";
 import { formatDue, isOverdue } from "../lib/date";
@@ -21,6 +22,7 @@ interface Props {
   selected: boolean;
   onSelectToggle: (e: React.MouseEvent) => void;
   onToggle: (completed: boolean) => void;
+  onImportant: (important: boolean) => void;
   onSave: (fields: {
     title: string;
     dueDate: string | null;
@@ -45,6 +47,7 @@ export default function TaskRow({
   selected,
   onSelectToggle,
   onToggle,
+  onImportant,
   onSave,
   onDelete,
   notesOpen,
@@ -375,6 +378,28 @@ export default function TaskRow({
           className="rounded-md p-2 text-neutral-400 opacity-0 transition-colors hover:bg-neutral-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-red-400"
         >
           <TrashIcon className="text-[16px]" />
+        </button>
+
+        {/* Last, so the stars of important tasks line up at the edge. */}
+        <button
+          type="button"
+          onClick={() => onImportant(!task.important)}
+          title={task.important ? "Not important" : "Mark important"}
+          aria-label="Important"
+          aria-pressed={task.important}
+          className={[
+            "rounded-md p-2 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800",
+            !task.important
+              ? "text-neutral-400 opacity-0 hover:text-neutral-900 focus:opacity-100 group-hover:opacity-100 dark:hover:text-neutral-100"
+              : done
+                ? "text-neutral-400 dark:text-neutral-500"
+                : "text-neutral-900 dark:text-neutral-100",
+          ].join(" ")}
+        >
+          <StarIcon
+            className="text-[16px]"
+            fill={task.important ? "currentColor" : "none"}
+          />
         </button>
       </div>
     </li>

@@ -14,6 +14,7 @@ import {
   renameFolder,
   reopen,
   setCompleted,
+  setImportant,
   updateTask,
 } from "../lib/db";
 import { onDbChanged, onTasksChanged } from "../lib/events";
@@ -573,6 +574,9 @@ export default function App() {
                         onSelectToggle={(e) => toggleSelect(task.id, index, e)}
                         onToggle={(completed) =>
                           void setCompleted(task.id, completed)
+                        }
+                        onImportant={(important) =>
+                          void setImportant(task.id, important)
                         }
                         onSave={(fields) => void updateTask(task.id, fields)}
                         onDelete={() => void deleteTask(task.id)}

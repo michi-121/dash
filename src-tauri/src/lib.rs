@@ -1019,6 +1019,12 @@ fn migrations() -> Vec<Migration> {
             sql: "ALTER TABLE tasks ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 5,
+            description: "add_task_important",
+            sql: "ALTER TABLE tasks ADD COLUMN important INTEGER NOT NULL DEFAULT 0;",
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

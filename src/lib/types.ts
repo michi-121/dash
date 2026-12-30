@@ -11,6 +11,8 @@ export interface Task {
   title: string;
   dueDate: string | null;
   completed: boolean;
+  /** Listed before everything else until it is done. */
+  important: boolean;
   /** Folder this task is filed under, or null for unfiled. */
   folderId: number | null;
   /** Free-form extra detail written in the notes sidebar; empty string when none. */
@@ -25,6 +27,7 @@ export interface NewTask {
   title: string;
   dueDate?: string | null;
   folderId?: number | null;
+  important?: boolean;
   notes?: string;
   attachments?: Attachment[];
 }

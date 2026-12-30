@@ -7,7 +7,7 @@ import {
 import Calendar from "../components/Calendar";
 import FolderPicker from "../components/FolderPicker";
 import { Presence } from "../components/motion/Presence";
-import { CalendarIcon, PlusIcon, NotesIcon } from "../components/icons";
+import { CalendarIcon, PlusIcon, NotesIcon, StarIcon } from "../components/icons";
 import { createTask } from "../lib/db";
 import { formatDue } from "../lib/date";
 import type { Folder, FolderScope } from "../lib/types";
@@ -26,6 +26,7 @@ interface Props {
 export default function TaskComposer({ folders, scope }: Props) {
   const [title, setTitle] = useState("");
   const [due, setDue] = useState<string | null>(null);
+  const [important, setImportant] = useState(false);
   const [notes, setNotes] = useState("");
   const [notesOpen, setNotesOpen] = useState(false);
   const files = useAttachmentDraft();
@@ -77,6 +78,7 @@ export default function TaskComposer({ folders, scope }: Props) {
         title: t,
         dueDate: due,
         folderId: target,
+        important,
         notes: notes.trim(),
         attachments: files.items,
       });
@@ -86,12 +88,13 @@ export default function TaskComposer({ folders, scope }: Props) {
     }
     setTitle("");
     setDue(null);
+    setImportant(false);
     setNotes("");
     setNotesOpen(false);
     files.reset(false);
     setCalOpen(false);
     inputRef.current?.focus();
-  }, [title, due, target, notes, files.items, files.reset]);
+  }, [title, due, target, important, notes, files.items, files.reset]);
 
   // Lifted above the task list, whose rows are layers of their own while they
   // move and would cover the popovers.
@@ -173,6 +176,25 @@ export default function TaskComposer({ folders, scope }: Props) {
         >
           <NotesIcon className="text-[15px]" />
           <span className="hidden md:inline">Notes</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setImportant((v) => !v);
+            inputRef.current?.focus();
+          }}
+          title={important ? "Not important" : "Mark important"}
+          aria-label="Important"
+          aria-pressed={important}
+          className={[
+            "inline-flex shrink-0 items-center rounded-md px-2.5 py-2 text-[13px]",
+            important
+              ? "accent-soft"
+              : "text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800",
+          ].join(" ")}
+        >
+          <StarIcon className="text-[15px]" fill={important ? "currentColor" : "none"} />
         </button>
 
         <button

@@ -28,6 +28,7 @@ import {
   Pencil,
   Plus,
   Settings,
+  Star,
   StickyNote,
   Trash2,
   Users,
@@ -65,4 +66,5 @@ export const UsersIcon = icon(Users);
 export const CheckSquareIcon = icon(CheckSquare);
 export const XIcon = icon(X);
 export const NotesIcon = icon(StickyNote);
+export const StarIcon = icon(Star);
 export const PaperclipIcon = icon(Paperclip);
