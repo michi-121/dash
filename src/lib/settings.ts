@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Motion, Theme } from "./look";
 
 /**
  * Preferences, owned by Rust (see src-tauri/src/settings.rs).
@@ -24,6 +25,11 @@ export interface Settings {
   lastSeenVersion: string;
   /** Keep an unsent quick-add draft when the panel closes; sending still clears it. */
   keepQuickDraft: boolean;
+  theme: Theme;
+  motion: Motion;
+  /** Copy the list once a day. */
+  autoBackup: boolean;
+  backupsKept: number;
 }
 
 /** Index signature so `invoke` accepts it inside its argument record. */
@@ -39,6 +45,12 @@ export async function getSettings(): Promise<Settings> {
   await adoptLegacySettings();
   return invoke<Settings>("get_settings");
 }
+
+/** Copies the list now; the new file, for showing. */
+export const backupNow = () => invoke<string>("backup_now");
+/** The folder with the list, the settings and the backups. */
+export const dataDir = () => invoke<string>("data_dir");
+export const openDataDir = () => invoke<void>("open_data_dir");
 
 // ---- One-time carry-over from localStorage ----------------------------------
 

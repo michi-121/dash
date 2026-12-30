@@ -256,6 +256,7 @@ export default function QuickAdd() {
             <button
               type="button"
               onClick={() => toggle("date")}
+              aria-haspopup="true"
               className={[
                 "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px]",
                 due
@@ -272,6 +273,7 @@ export default function QuickAdd() {
             <button
               type="button"
               onClick={() => toggle("folder")}
+              aria-haspopup="true"
               className={[
                 "inline-flex max-w-[130px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px]",
                 folder !== null

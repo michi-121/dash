@@ -15,6 +15,15 @@
   --ink: theme("colors.neutral.800");
   --switch-off: theme("colors.neutral.300");
   --switch-on: theme("colors.neutral.800");
+  --set-text: theme("colors.neutral.800");
+  --set-muted: theme("colors.neutral.500");
+  --set-accent: theme("colors.neutral.800");
+  --set-fill: theme("colors.neutral.800");
+  --set-on-fill: #fff;
+  --set-panel: #fff;
+  --set-line: rgb(23 23 23 / 0.08);
+  --set-line-strong: rgb(23 23 23 / 0.14);
+  --set-hover: rgb(23 23 23 / 0.05);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,6 +31,15 @@
     --switch-off: theme("colors.neutral.700");
     --switch-on: theme("colors.neutral.200");
     --switch-knob-on: theme("colors.neutral.900");
+    --set-text: theme("colors.neutral.200");
+    --set-muted: theme("colors.neutral.400");
+    --set-accent: theme("colors.neutral.200");
+    --set-fill: theme("colors.neutral.200");
+    --set-on-fill: theme("colors.neutral.900");
+    --set-panel: #1b1b1b;
+    --set-line: rgb(255 255 255 / 0.08);
+    --set-line-strong: rgb(255 255 255 / 0.14);
+    --set-hover: rgb(255 255 255 / 0.07);
   }
 }
 

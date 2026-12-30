@@ -2,6 +2,16 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.6.0] — 2026-12-30
+### Added
+- A backup of your list once a day and before each new version, with "Back up now" and the number to keep in Settings → Data. Attached files are not in it.
+- Choose light or dark in Settings, or like the system, and turn animations off.
+### Changed
+- Settings are sorted into tabs, with a search across all of them.
+### Fixed
+- The sort button and the buttons beside it stay where they are when you open the list or pick another order.
+- After an update Windows shows the new icon in the taskbar, not the old one it had stored.
+
 ## [1.5.0] — 2026-12-30
 ### Added
 - Type a day with the task, in English or German: "Pay the rent friday" or "Miete zahlen morgen" sets the due date.

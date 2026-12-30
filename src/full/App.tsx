@@ -794,15 +794,10 @@ function SettingsView({ onBack }: { onBack: () => void }) {
         >
           <ChevronLeft />
         </button>
-        <div className="leading-tight">
-          <h1 className="text-lg font-medium">Settings</h1>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Hotkey, startup, sharing &amp; updates
-          </p>
-        </div>
+        <h1 className="text-lg font-medium">Settings</h1>
       </header>
 
-      <main className="tidy-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-2 sm:px-6">
+      <main className="tidy-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-8 sm:px-6">
         <Settings />
       </main>
     </div>

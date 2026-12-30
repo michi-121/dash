@@ -50,6 +50,23 @@ pub struct Settings {
     /// Keep what was typed in the quick-add panel but never sent when it is
     /// closed, and show it again when it opens. Sending a task still clears it.
     pub keep_quick_draft: bool,
+    /// "system" | "light" | "dark"
+    pub theme: String,
+    /// "full" | "off". The system's own "reduce motion" counts as off too.
+    pub motion: String,
+    /// Copy the list once a day (`backup.rs`).
+    pub auto_backup: bool,
+    pub backups_kept: u32,
+}
+
+/// The window theme a setting stands for; `None` follows the system. The pages
+/// only ask for `prefers-color-scheme`, which is their window's theme.
+pub fn window_theme(theme: &str) -> Option<tauri::Theme> {
+    match theme {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
 }
 
 impl Default for Settings {
@@ -62,7 +79,24 @@ impl Default for Settings {
             last_scope: "all".into(),
             last_seen_version: String::new(),
             keep_quick_draft: true,
+            theme: "system".into(),
+            motion: "full".into(),
+            auto_backup: true,
+            backups_kept: 7,
         }
+    }
+}
+
+impl Settings {
+    /// What isn't one of the choices goes back to the default.
+    fn tidy(&mut self) {
+        if !["light", "dark"].contains(&self.theme.as_str()) {
+            self.theme = "system".into();
+        }
+        if self.motion != "off" {
+            self.motion = "full".into();
+        }
+        self.backups_kept = self.backups_kept.clamp(1, 90);
     }
 }
 
@@ -86,6 +120,14 @@ pub struct Patch {
     pub last_seen_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep_quick_draft: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_backup: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backups_kept: Option<u32>,
 }
 
 impl Patch {
@@ -111,6 +153,19 @@ impl Patch {
         if let Some(v) = self.keep_quick_draft {
             settings.keep_quick_draft = v;
         }
+        if let Some(v) = &self.theme {
+            settings.theme = v.clone();
+        }
+        if let Some(v) = &self.motion {
+            settings.motion = v.clone();
+        }
+        if let Some(v) = self.auto_backup {
+            settings.auto_backup = v;
+        }
+        if let Some(v) = self.backups_kept {
+            settings.backups_kept = v;
+        }
+        settings.tidy();
     }
 
     /// Only the fields `file` does not mention. A value the file already holds
@@ -166,6 +221,7 @@ fn parse(fields: Map<String, Json>) -> Settings {
         settings.hotkey = DEFAULT_HOTKEY.into();
     }
     settings.dismissed_update = settings.dismissed_update.trim().to_owned();
+    settings.tidy();
     settings
 }
 
@@ -208,6 +264,18 @@ mod tests {
         assert_eq!(s.last_scope, "all");
         assert_eq!(s.last_seen_version, "");
         assert!(s.keep_quick_draft);
+        assert_eq!((s.theme.as_str(), s.motion.as_str()), ("system", "full"));
+        assert_eq!((s.auto_backup, s.backups_kept), (true, 7));
+    }
+
+    #[test]
+    fn only_real_choices_are_kept() {
+        let s = parse(fields(r#"{ "theme": "pink", "motion": "wild", "backupsKept": 0 }"#));
+        assert_eq!((s.theme.as_str(), s.motion.as_str(), s.backups_kept), ("system", "full", 1));
+        let s = parse(fields(r#"{ "theme": "dark", "motion": "off", "backupsKept": 500 }"#));
+        assert_eq!((s.theme.as_str(), s.motion.as_str(), s.backups_kept), ("dark", "off", 90));
+        assert_eq!(window_theme("dark"), Some(tauri::Theme::Dark));
+        assert_eq!(window_theme("system"), None);
     }
 
     #[test]
@@ -226,6 +294,10 @@ mod tests {
             last_scope: "12".into(),
             last_seen_version: "0.4.1".into(),
             keep_quick_draft: false,
+            theme: "dark".into(),
+            motion: "off".into(),
+            auto_backup: false,
+            backups_kept: 3,
         };
         let json = serde_json::to_string_pretty(&s).unwrap();
         for key in [
@@ -236,6 +308,8 @@ mod tests {
             "lastScope",
             "lastSeenVersion",
             "keepQuickDraft",
+            "autoBackup",
+            "backupsKept",
         ] {
             assert!(json.contains(key), "{json}");
         }
@@ -300,6 +374,7 @@ mod tests {
             last_scope: None,
             last_seen_version: None,
             keep_quick_draft: None,
+            ..Patch::default()
         };
 
         // No file yet: everything localStorage had comes across.

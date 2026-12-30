@@ -1,4 +1,6 @@
+mod backup;
 mod settings;
+mod taskicon;
 mod titlebar;
 
 use std::path::{Path, PathBuf};
@@ -155,12 +157,17 @@ fn is_app_url(url: &Url) -> bool {
     }
 }
 
+fn saved_theme(app: &AppHandle) -> Option<tauri::Theme> {
+    settings::window_theme(&app.state::<Prefs>().0.lock().expect("settings mutex poisoned").theme)
+}
+
 fn build_main(
     app: &AppHandle,
     loaded: impl Fn() + Send + Sync + 'static,
 ) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::App("index.html".into()))
         .title("Dash")
+        .theme(saved_theme(app))
         .inner_size(900.0, 640.0)
         .min_inner_size(640.0, 360.0)
         .resizable(true)
@@ -182,6 +189,7 @@ fn build_main(
 fn build_quick(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(app, QUICK_LABEL, WebviewUrl::App("quick.html".into()))
         .title("Quick Add")
+        .theme(saved_theme(app))
         .inner_size(QUICK_SIZE.0, QUICK_SIZE.1)
         .resizable(false)
         .decorations(false)
@@ -687,6 +695,9 @@ fn save_settings(
         return Err(e);
     }
     set_topmost_watch(&app, next.stay_on_top_fullscreen);
+    if patch.theme.is_some() || patch.motion.is_some() {
+        apply_look(&app, &next);
+    }
 
     *current = next.clone();
     Ok(next)
@@ -717,6 +728,66 @@ fn adopt_settings(
 
     *current = next.clone();
     Ok(next)
+}
+
+/// Puts the theme and the motion setting to use in every window.
+fn apply_look(app: &AppHandle, settings: &Settings) {
+    let theme = settings::window_theme(&settings.theme);
+    for win in app.webview_windows().values() {
+        let _ = win.set_theme(theme);
+    }
+    let _ = app.emit("motion-changed", &settings.motion);
+}
+
+// ---- Backups ---------------------------------------------------------------
+
+/// Copies the list in use, the shared one while sharing is on.
+async fn back_up(app: &AppHandle, keep: u32, daily: bool) -> Result<Option<PathBuf>, String> {
+    let own = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let list = if linked(app) { shared_dir() } else { None }.unwrap_or_else(|| own.clone());
+    backup::run(&list.join("dash.db"), &own.join("backups"), keep, daily).await
+}
+
+/// Backs up now; gives back the new file, for showing.
+#[tauri::command]
+async fn backup_now(app: AppHandle) -> Result<String, String> {
+    let keep = app.state::<Prefs>().0.lock().expect("settings mutex poisoned").backups_kept;
+    match back_up(&app, keep, false).await? {
+        Some(file) => Ok(file.display().to_string()),
+        None => Err("There is nothing to back up yet.".into()),
+    }
+}
+
+/// Once a day while the app runs, looked at every half hour: a computer that
+/// sleeps would miss a longer wait.
+fn spawn_daily_backup(app: AppHandle) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(60));
+        let (on, keep) = {
+            let state = app.state::<Prefs>();
+            let prefs = state.0.lock().expect("settings mutex poisoned");
+            (prefs.auto_backup, prefs.backups_kept)
+        };
+        if on {
+            if let Err(e) = tauri::async_runtime::block_on(back_up(&app, keep, true)) {
+                eprintln!("{e}");
+            }
+        }
+        thread::sleep(Duration::from_secs(29 * 60));
+    });
+}
+
+/// The folder with the list, the settings and the backups.
+#[tauri::command]
+fn data_dir(app: AppHandle) -> Result<String, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    Ok(dir.display().to_string())
+}
+
+#[tauri::command]
+fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    let dir = data_dir(app.clone())?;
+    app.opener().open_path(dir, None::<&str>).map_err(|e| e.to_string())
 }
 
 // ---- Hotkey and topmost ----------------------------------------------------
@@ -1147,6 +1218,9 @@ pub fn run() {
             get_settings,
             save_settings,
             adopt_settings,
+            backup_now,
+            data_dir,
+            open_data_dir,
             suspend_shortcut,
             resume_shortcut,
             db_url,
@@ -1206,6 +1280,17 @@ pub fn run() {
                     .build()?,
             ));
 
+            // Before a window opens the list, which may change its tables.
+            let first_run = app
+                .path()
+                .app_config_dir()
+                .is_ok_and(|d| first_run_of(&d.join(LAST_RUN_FILE), env!("CARGO_PKG_VERSION")));
+            if first_run && saved.auto_backup {
+                if let Err(e) = tauri::async_runtime::block_on(back_up(handle, saved.backups_kept, false)) {
+                    eprintln!("{e}");
+                }
+            }
+
             // Before the hotkey and tray below, which may show it at once. The
             // full window is loaded when it is first shown (`show_main`).
             build_quick(handle)?;
@@ -1219,6 +1304,7 @@ pub fn run() {
             let watch_flag = app.state::<TopmostWatch>().0.clone();
             spawn_topmost_watch(handle.clone(), watch_flag);
             set_topmost_watch(handle, saved.stay_on_top_fullscreen);
+            spawn_daily_backup(handle.clone());
 
             // If autostart is on, re-register it so the login entry always points
             // at THIS executable, following the install if it moves (and healing
@@ -1234,10 +1320,9 @@ pub fn run() {
             // Launched at login (`--hidden`) → stay in the tray. Any other launch
             // (double-clicking the app, or the restart after an update) → show
             // the main window so it's obvious Dash actually started.
-            let first_run = app
-                .path()
-                .app_config_dir()
-                .is_ok_and(|d| first_run_of(&d.join(LAST_RUN_FILE), env!("CARGO_PKG_VERSION")));
+            if first_run {
+                taskicon::refresh(app.config().product_name.as_deref());
+            }
             let hidden_flag = std::env::args().any(|a| a == AUTOSTART_FLAG);
             if !starts_in_tray(hidden_flag, first_run) {
                 show_main(handle);

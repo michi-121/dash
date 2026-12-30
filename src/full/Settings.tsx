@@ -8,8 +8,8 @@ import {
   setHotkey,
   suspendHotkey,
 } from "../lib/shortcut";
-import { KeyboardIcon, UsersIcon } from "../components/icons";
 import { Presence } from "../components/motion/Presence";
+import { Block, Choice, NumberField, Row, Section, SettingsTabs } from "../components/SettingsKit";
 import { Switch } from "../components/Switch";
 import {
   copySharedTasks,
@@ -20,7 +20,15 @@ import {
   stopSharing,
   type Copied,
 } from "../lib/link";
-import { getSettings, saveSettings } from "../lib/settings";
+import {
+  backupNow,
+  dataDir,
+  getSettings,
+  openDataDir,
+  saveSettings,
+  type Settings as Saved,
+  type SettingsPatch,
+} from "../lib/settings";
 import { missedEntries, type ChangelogEntry } from "../lib/changelog";
 import { ReleaseEntries } from "./WhatsNew";
 import {
@@ -31,6 +39,8 @@ import {
   openDownloadPage,
   setCheckUpdates,
 } from "../lib/updates";
+
+type Tab = "general" | "quick" | "sharing" | "data";
 
 const tasks = (n: number) => `${n} task${n === 1 ? "" : "s"}`;
 
@@ -44,6 +54,12 @@ function copiedNote({ added, updated }: Copied): string {
 }
 
 export default function Settings() {
+  const [tab, setTab] = useState<Tab>("general");
+  /** Null until the saved settings arrive from Rust. */
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [folder, setFolder] = useState("");
+  const [backup, setBackup] = useState<{ busy: boolean; text: string }>({ busy: false, text: "" });
   // Empty until the saved settings arrive from Rust.
   const [hotkey, setHotkeyValue] = useState("");
   const [recording, setRecording] = useState(false);
@@ -51,8 +67,6 @@ export default function Settings() {
   const [preview, setPreview] = useState<string>("");
   const [status, setStatus] = useState<string | null>(null);
   const [autostart, setAutostart] = useState(false);
-  const [stayOnTop, setStayOnTop] = useState(false);
-  const [keepDraft, setKeepDraft] = useState(true);
   // Account linking: whether this platform offers it, whether it's on, and a
   // line of feedback after the merge that runs on first link.
   const [sharing, setSharing] = useState(false);
@@ -73,10 +87,13 @@ export default function Settings() {
       .then((s) => {
         // A recording may already have committed a newer binding.
         setHotkeyValue((current) => current || s.hotkey);
-        setStayOnTop(s.stayOnTopFullscreen);
-        setKeepDraft(s.keepQuickDraft);
+        setSaved(s);
       })
       .catch((e) => console.error("Failed to load settings:", e));
+
+    dataDir()
+      .then(setFolder)
+      .catch(() => setFolder(""));
 
     isEnabled()
       .then(setAutostart)
@@ -219,21 +236,21 @@ export default function Settings() {
     }
   };
 
-  const toggleStayOnTop = async (next: boolean) => {
+  const change = async (patch: SettingsPatch) => {
+    setSaveError(null);
     try {
-      const saved = await saveSettings({ stayOnTopFullscreen: next });
-      setStayOnTop(saved.stayOnTopFullscreen);
+      setSaved(await saveSettings(patch));
     } catch (err) {
-      console.error("stay-on-top toggle failed:", err);
+      setSaveError(`Couldn't save that: ${String(err)}`);
     }
   };
 
-  const toggleKeepDraft = async (next: boolean) => {
+  const backUp = async () => {
+    setBackup({ busy: true, text: "" });
     try {
-      const saved = await saveSettings({ keepQuickDraft: next });
-      setKeepDraft(saved.keepQuickDraft);
+      setBackup({ busy: false, text: `Backup written: ${await backupNow()}` });
     } catch (err) {
-      console.error("keep-draft toggle failed:", err);
+      setBackup({ busy: false, text: String(err) });
     }
   };
 
@@ -241,233 +258,234 @@ export default function Settings() {
     recording ? preview || "…" : hotkey,
   );
 
+  if (!saved) return null;
+
+  const tabs: [Tab, string][] = [
+    ["general", "General"],
+    ["quick", "Quick add"],
+    ...(sharing ? ([["sharing", "Sharing"]] as [Tab, string][]) : []),
+    ["data", "Data"],
+  ];
+
   return (
-    <div className="surface space-y-5 rounded-xl p-5 text-sm">
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2>Global hotkey</h2>
-          {status && (
-            <span key={status} className="fx-appear text-xs text-neutral-600 dark:text-neutral-300">
-              {status}
-            </span>
-          )}
-        </div>
-
-        <button
-          ref={recorderRef}
-          type="button"
-          onClick={() => (recording ? cancelRecording() : void startRecording())}
-          onBlur={() => {
-            if (recording) cancelRecording();
-          }}
-          className={[
-            "no-press group flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
-            recording
-              ? "accent-soft border-neutral-500 dark:border-neutral-400"
-              : "border-neutral-900/10 hover:border-neutral-900/25 dark:border-white/10 dark:hover:border-white/25",
-          ].join(" ")}
-        >
-          <KeyboardIcon
-            className={[
-              "text-[20px] transition-colors",
-              recording
-                ? "text-neutral-700 dark:text-neutral-200"
-                : "text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-300",
-            ].join(" ")}
-          />
-
-          <div className="flex flex-1 flex-wrap items-center gap-1.5">
-            {recording && !preview ? (
-              <span className="text-[13px] text-neutral-500 dark:text-neutral-400">
-                Press your shortcut…
-              </span>
-            ) : (
-              keys.map((k, i) => (
-                <kbd
-                  key={`${k}-${i}`}
-                  className="fx-appear min-w-[26px] rounded-md border border-neutral-900/[0.12] px-2 py-1 text-center font-[inherit] text-[12px] text-neutral-700 dark:border-white/[0.14] dark:text-neutral-200"
-                >
-                  {k}
-                </kbd>
-              ))
-            )}
-          </div>
-
-          <span
-            className={[
-              "shrink-0 rounded-md px-2.5 py-1 text-[12px] transition-colors",
-              recording
-                ? "accent"
-                : "bg-neutral-100 text-neutral-500 group-hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:group-hover:bg-neutral-700",
-            ].join(" ")}
-          >
-            {recording ? "Listening" : "Rebind"}
-          </span>
-        </button>
-
-        <div className="mt-2 flex items-center justify-between">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            {recording
-              ? "Hold modifiers + a key. Esc to cancel."
-              : "Click, then press the keys you want."}
-          </p>
-          {hotkey && hotkey !== DEFAULT_HOTKEY && !recording && (
-            <button
-              type="button"
-              onClick={() => void apply(DEFAULT_HOTKEY)}
-              className="text-xs font-medium text-neutral-500 underline-offset-2 transition-colors hover:text-neutral-900 hover:underline dark:hover:text-neutral-100"
-            >
-              Reset to default
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="h-px bg-neutral-900/[0.07] dark:bg-white/[0.07]" />
-
-      <div className="flex items-start gap-3">
-<Switch label="Launch at login" on={autostart} onChange={(next) => void toggleAutostart(next)} />
-        <span>
-          <span className="block">Launch at login</span>
-          <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Starts hidden in the tray, ready for your hotkey.
-          </span>
-        </span>
-      </div>
-
-      <div className="h-px bg-neutral-900/[0.07] dark:bg-white/[0.07]" />
-
-      <div className="flex items-start gap-3">
-<Switch label="Stay on top of fullscreen apps" on={stayOnTop} onChange={(next) => void toggleStayOnTop(next)} />
-        <span>
-          <span className="block">Stay on top of fullscreen apps</span>
-          <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Keeps the quick-add panel above games and fullscreen video, even
-            when they try to reclaim focus.
-          </span>
-        </span>
-      </div>
-
-      <div className="h-px bg-neutral-900/[0.07] dark:bg-white/[0.07]" />
-
-      <div className="flex items-start gap-3">
-<Switch label="Keep unsent text in the quick-add panel" on={keepDraft} onChange={(next) => void toggleKeepDraft(next)} />
-        <span>
-          <span className="block">Keep unsent text in the quick-add panel</span>
-          <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Close the panel before adding the task and it is still there next
-            time. Off: the panel opens empty. Adding a task always clears it.
-          </span>
-        </span>
-      </div>
-
-      {sharing && (
-        <>
-          <div className="h-px bg-neutral-900/[0.07] dark:bg-white/[0.07]" />
-
-          <div>
-            <div className="flex items-start gap-3">
-              <Switch
-                label="Share with other Windows accounts"
-                on={linked}
-                disabled={linking}
-                onChange={(next) => {
-                  if (next) void share();
-                  else setLeaving((asking) => !asking);
-                }}
-              />
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5">
-                  <UsersIcon className="text-[15px] text-neutral-400" />
-                  Share with other Windows accounts
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                  Moves this account onto one shared task list in the PC&apos;s
-                  Public folder, and copies your current tasks into it. Turn it
-                  on in each Windows account you want to share with.
-                </span>
-              </span>
-            </div>
-
-            <Presence when={linked && leaving} motion="fold">
-              <div className="pt-3">
-                <div
-                  role="group"
-                  aria-labelledby="leave-sharing"
-                  className="rounded-lg border border-neutral-900/10 p-3 dark:border-white/10"
-                >
-                  <p id="leave-sharing">Take the shared tasks with you?</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                    Copying adds every shared task to your own list, finished
-                    ones too, with folders, notes and files. Without it you go
-                    back to your own list without the tasks added while
-                    sharing. Either way the shared list stays as it is.
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={linking}
-                      onClick={() => void unshare(true)}
-                      className="accent accent-hover rounded-md px-2.5 py-1 text-[12px] font-medium disabled:opacity-60"
-                    >
-                      {linking ? "Working…" : "Copy and stop sharing"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={linking}
-                      onClick={() => void unshare(false)}
-                      className="rounded-md px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-100 disabled:opacity-60 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    >
-                      Stop without copying
-                    </button>
-                    <button
-                      type="button"
-                      disabled={linking}
-                      onClick={() => setLeaving(false)}
-                      className="rounded-md px-2.5 py-1 text-[12px] text-neutral-500 hover:bg-neutral-100 disabled:opacity-60 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </Presence>
-
-            <p
-              key={linkNote}
-              role="status"
-              className="fx-appear mt-2 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
-            >
-              {linkNote ??
-                (linked
-                  ? "Changes from the other account appear within a few seconds while both are signed in."
-                  : "Your tasks stay private to this Windows account.")}
-            </p>
-
-            {!linked && sharedList && (
-              <button
-                type="button"
-                disabled={linking}
-                onClick={() => void copyShared()}
-                title="Adds the tasks from the shared list to your own. Nothing is deleted, and the shared list stays as it is."
-                className="mt-2 rounded-md bg-neutral-100 px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-              >
-                {linking ? "Working…" : "Copy tasks from the shared list"}
-              </button>
-            )}
-          </div>
-        </>
+    <SettingsTabs tabs={tabs} tab={tab} onTab={setTab}>
+      {saveError && (
+        <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">
+          {saveError}
+        </p>
       )}
 
-      <div className="h-px bg-neutral-900/[0.07] dark:bg-white/[0.07]" />
+      <Section tab="general" title="Look">
+        <Row label="Theme" find="light dark mode colour appearance">
+          <Choice
+            label="Theme"
+            value={saved.theme}
+            onChange={(theme) => void change({ theme })}
+            options={[
+              ["system", "System"],
+              ["light", "Light"],
+              ["dark", "Dark"],
+            ]}
+          />
+        </Row>
+        <Row label="Animations" find="motion" hint="Off: everything appears at once.">
+          <Switch
+            label="Animations"
+            on={saved.motion !== "off"}
+            onChange={(on) => void change({ motion: on ? "full" : "off" })}
+          />
+        </Row>
+      </Section>
 
-      <UpdatesSection />
-    </div>
+      <Section tab="general" title="System">
+        <Row
+          label="Start with the computer"
+          find="autostart launch login"
+          hint="Starts hidden in the tray, ready for your hotkey."
+        >
+          <Switch label="Start with the computer" on={autostart} onChange={(next) => void toggleAutostart(next)} />
+        </Row>
+        <Updates />
+      </Section>
+
+      <Section tab="quick" title="Quick add">
+        <Row
+          label="Hotkey"
+          find="shortcut keyboard global"
+          hint={
+            status ??
+            (recording
+              ? "Hold modifiers and a key. Esc cancels."
+              : "Opens the panel from any app. Pressing it again closes it.")
+          }
+        >
+          {hotkey && hotkey !== DEFAULT_HOTKEY && !recording && (
+            <button type="button" className="set-btn" onClick={() => void apply(DEFAULT_HOTKEY)}>
+              Default
+            </button>
+          )}
+          <button
+            ref={recorderRef}
+            type="button"
+            title="Click, then press the keys you want"
+            onClick={() => (recording ? cancelRecording() : void startRecording())}
+            onBlur={() => {
+              if (recording) cancelRecording();
+            }}
+            className={`set-btn no-press${recording ? " accent-soft" : ""}`}
+          >
+            {recording && !preview ? "Press keys…" : keys.join(" + ")}
+          </button>
+        </Row>
+        <Row
+          label="Keep unsent text"
+          find="draft"
+          hint="Close the panel before adding the task and it is still there next time. Off: the panel opens empty."
+        >
+          <Switch
+            label="Keep unsent text"
+            on={saved.keepQuickDraft}
+            onChange={(keepQuickDraft) => void change({ keepQuickDraft })}
+          />
+        </Row>
+        <Row
+          label="Stay on top of fullscreen apps"
+          hint="Keeps the panel above games and fullscreen video, even when they pull themselves back in front."
+        >
+          <Switch
+            label="Stay on top of fullscreen apps"
+            on={saved.stayOnTopFullscreen}
+            onChange={(stayOnTopFullscreen) => void change({ stayOnTopFullscreen })}
+          />
+        </Row>
+      </Section>
+
+      {sharing && (
+        <Section tab="sharing" title="Sharing">
+          <Row
+            label="Share with other Windows accounts"
+            find="account linking public folder"
+            hint="Moves this account onto one shared task list in the PC's Public folder, and copies your current tasks into it. Turn it on in each Windows account you want to share with."
+            below={
+              <>
+        <Presence when={linked && leaving} motion="fold">
+          <div className="pt-3">
+            <div
+              role="group"
+              aria-labelledby="leave-sharing"
+              className="rounded-lg border border-neutral-900/10 p-3 dark:border-white/10"
+            >
+              <p id="leave-sharing">Take the shared tasks with you?</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+                Copying adds every shared task to your own list, finished
+                ones too, with folders, notes and files. Without it you go
+                back to your own list without the tasks added while
+                sharing. Either way the shared list stays as it is.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={linking}
+                  onClick={() => void unshare(true)}
+                  className="accent accent-hover rounded-md px-2.5 py-1 text-[12px] font-medium disabled:opacity-60"
+                >
+                  {linking ? "Working…" : "Copy and stop sharing"}
+                </button>
+                <button
+                  type="button"
+                  disabled={linking}
+                  onClick={() => void unshare(false)}
+                  className="rounded-md px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-100 disabled:opacity-60 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                >
+                  Stop without copying
+                </button>
+                <button
+                  type="button"
+                  disabled={linking}
+                  onClick={() => setLeaving(false)}
+                  className="rounded-md px-2.5 py-1 text-[12px] text-neutral-500 hover:bg-neutral-100 disabled:opacity-60 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </Presence>
+
+                <p key={linkNote} role="status" className="set-hint fx-appear">
+                  {linkNote ??
+                    (linked
+                      ? "Changes from the other account appear within a few seconds while both are signed in."
+                      : "Your tasks stay private to this Windows account.")}
+                </p>
+              </>
+            }
+          >
+            <Switch
+              label="Share with other Windows accounts"
+              on={linked}
+              disabled={linking}
+              onChange={(next) => {
+                if (next) void share();
+                else setLeaving((asking) => !asking);
+              }}
+            />
+          </Row>
+          {!linked && sharedList && (
+            <Row
+              label="Copy tasks from the shared list"
+              hint="Adds its tasks to your own list. Nothing is deleted, and the shared list stays as it is."
+            >
+              <button type="button" className="set-btn" disabled={linking} onClick={() => void copyShared()}>
+                {linking ? "Working…" : "Copy"}
+              </button>
+            </Row>
+          )}
+        </Section>
+      )}
+
+      <Section tab="data" title="Backups">
+        <Row
+          label="Daily backup"
+          hint="A copy of your tasks, folders and notes once a day and before each new version. Attached files are not in it."
+        >
+          <Switch label="Daily backup" on={saved.autoBackup} onChange={(autoBackup) => void change({ autoBackup })} />
+        </Row>
+        <Row label="Backups to keep">
+          <NumberField
+            label="Backups to keep"
+            value={saved.backupsKept}
+            min={1}
+            max={90}
+            onChange={(backupsKept) => void change({ backupsKept })}
+          />
+        </Row>
+        <Row label="Back up now" hint={backup.text || undefined}>
+          <button type="button" className="set-btn" disabled={backup.busy} onClick={() => void backUp()}>
+            {backup.busy ? "Saving…" : "Back up"}
+          </button>
+        </Row>
+        <Row
+          label="Data folder"
+          find="open location files"
+          hint={
+            <>
+              Your list is dash.db; the copies are in “backups”. To go back to one, quit Dash and put it in place of
+              dash.db. <span className="set-path">{folder}</span>
+            </>
+          }
+        >
+          <button type="button" className="set-btn" onClick={() => void openDataDir().catch((e) => setSaveError(String(e)))}>
+            Open
+          </button>
+        </Row>
+      </Section>
+    </SettingsTabs>
   );
 }
 
 /** Version, the daily update check switch, and a manual check. */
-function UpdatesSection() {
+function Updates() {
   const [enabled, setEnabled] = useState(true);
   const [version, setVersion] = useState("");
   const [checking, setChecking] = useState(false);
@@ -521,100 +539,78 @@ function UpdatesSection() {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-start gap-3">
-<Switch label="Check for updates" on={enabled} onChange={(next) => {
-                            setEnabled(next);
-              setCheckUpdates(next).catch((err) => {
-                console.error("Failed to save the update check switch:", err);
-                setEnabled(!next);
-              });
-            }} />
-        <span>
-          <span className="block">Check for updates</span>
-          <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Once a day, asks GitHub for the newest version and what is new since
-            yours. Nothing about you or your tasks is sent, and nothing is
-            downloaded until you press Install.
-          </span>
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs text-neutral-500 dark:text-neutral-400">
-          {version ? `Dash ${version}` : "Dash"}
-        </span>
-        <button
-          type="button"
-          onClick={() => void checkNow()}
-          disabled={checking}
-          className="rounded-md bg-neutral-100 px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-        >
-          {checking ? "Checking…" : "Check now"}
-        </button>
-        {result?.kind === "current" && (
-          <span className="fx-appear text-xs text-neutral-500 dark:text-neutral-400">
-            You have the newest version.
-          </span>
-        )}
-        {result?.kind === "newer" && (
-          <span className="flex flex-wrap items-center gap-2 text-xs text-neutral-700 dark:text-neutral-200">
-            Dash {result.latest} is out.
+    <>
+      <Row
+        label="Check for updates"
+        hint="Once a day, asks GitHub for the newest version and what is new since yours. Nothing about you or your tasks is sent, and nothing is downloaded until you press Install."
+      >
+        <Switch
+          label="Check for updates"
+          on={enabled}
+          onChange={(next) => {
+            setEnabled(next);
+            setCheckUpdates(next).catch((err) => {
+              console.error("Failed to save the update check switch:", err);
+              setEnabled(!next);
+            });
+          }}
+        />
+      </Row>
+      <Row
+        label={version ? `Version ${version}` : "Version"}
+        find="update install download"
+        hint={
+          installError ??
+          (result?.kind === "newer"
+            ? `Version ${result.latest} is available.`
+            : result?.kind === "current"
+              ? "You have the newest version."
+              : result?.kind === "error"
+                ? result.message
+                : undefined)
+        }
+      >
+        {result?.kind === "newer" ? (
+          <>
             <button
               type="button"
-              onClick={() => void install()}
-              disabled={installing !== null}
-              className="accent accent-hover rounded-md px-2.5 py-1 text-[12px] font-medium disabled:opacity-60"
-            >
-              {installLabel(result.latest, installing)}
-            </button>
-            <button
-              type="button"
-              onClick={() => void openDownloadPage()}
+              className="set-btn"
               title="The release page on GitHub, to download the installer yourself"
-              className="underline underline-offset-2"
+              onClick={() => void openDownloadPage()}
             >
               Download page
             </button>
-          </span>
+            <button type="button" className="set-btn is-main" disabled={installing !== null} onClick={() => void install()}>
+              {installLabel(result.latest, installing)}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="set-btn" disabled={checking} onClick={() => void checkNow()}>
+            {checking ? "Checking…" : "Check now"}
+          </button>
         )}
-        {installError && (
-          <span className="w-full text-xs text-red-600 dark:text-red-400">{installError}</span>
-        )}
-        {result?.kind === "error" && (
-          <span className="text-xs text-neutral-500 dark:text-neutral-400">
-            {result.message}
-          </span>
-        )}
-      </div>
-
-      <Presence
-        when={result?.kind === "newer" && result.notes.length > 0 ? result : null}
-        motion="fold"
-      >
-        {(found) => (
-        <section
-          aria-labelledby="update-notes-title"
-          className="rounded-lg border border-neutral-900/[0.08] px-3 py-2 text-[13px] dark:border-white/[0.08]"
-        >
-          <h3
-            id="update-notes-title"
-            className="font-medium text-neutral-900 dark:text-neutral-100"
-          >
-            {found.notes.length > 1 && version
-              ? `What's new since ${version}`
-              : `What's new in ${found.latest}`}
-          </h3>
-          <div className="tidy-scroll mt-2 max-h-80 overflow-y-auto pr-1">
-            <ReleaseEntries entries={found.notes} />
-          </div>
-          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-            Install downloads it from GitHub, checks it is signed by Dash,
-            installs it and restarts Dash. Your tasks stay.
-          </p>
-        </section>
-        )}
-      </Presence>
-    </div>
+      </Row>
+      {result?.kind === "newer" && result.notes.length > 0 && (
+        <Block find="what's new">
+          <section aria-labelledby="update-notes-title" className="fx-appear text-[13px]">
+            <h3
+              id="update-notes-title"
+              className="font-medium text-neutral-900 dark:text-neutral-100"
+            >
+              {result.notes.length > 1 && version
+                ? `What's new since ${version}`
+                : `What's new in ${result.latest}`}
+            </h3>
+            <div className="tidy-scroll mt-2 max-h-80 overflow-y-auto pr-1">
+              <ReleaseEntries entries={result.notes} />
+            </div>
+            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+              Install downloads it from GitHub, checks it is signed by Dash,
+              installs it and restarts Dash. Your tasks stay.
+            </p>
+          </section>
+        </Block>
+      )}
+    </>
   );
 }

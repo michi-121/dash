@@ -68,6 +68,8 @@ export default function SelectionBar({
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
+            aria-haspopup="true"
+            aria-expanded={open}
             className="accent accent-hover inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors"
           >
             <FolderIcon className="text-[15px]" />

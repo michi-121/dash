@@ -149,6 +149,7 @@ export default memo(function TaskRow({
           <button
             type="button"
             onClick={() => toggle("date")}
+            aria-haspopup="true"
             aria-expanded={panel === "date"}
             className={[
               "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px]",
@@ -164,6 +165,7 @@ export default memo(function TaskRow({
           <button
             type="button"
             onClick={() => toggle("folder")}
+            aria-haspopup="true"
             aria-expanded={panel === "folder"}
             className={[
               "inline-flex max-w-[160px] items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px]",

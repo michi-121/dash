@@ -115,6 +115,7 @@ export default function FolderPicker({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-haspopup="true"
         aria-expanded={open}
         className={[
           "inline-flex max-w-[140px] shrink-0 items-center gap-1.5 rounded-md px-2.5 py-2 text-[13px]",

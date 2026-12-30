@@ -47,12 +47,20 @@ export default function SortMenu({ value, onChange }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-haspopup="true"
+        aria-expanded={open}
         className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-neutral-600 hover:bg-neutral-900/[0.05] hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/[0.07] dark:hover:text-neutral-100"
       >
         <SortIcon className="shrink-0 text-[15px] text-neutral-400" />
         {/* The label is the first thing to go when the window gets tight. */}
-        <span className="hidden sm:inline">
-          <span key={current.key} className="fx-roll">
+        <span className="hidden text-left sm:grid">
+          {/* As wide as the longest one, so the buttons beside it stay where they are. */}
+          {OPTIONS.map((o) => (
+            <span key={o.key} aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden">
+              {o.label}
+            </span>
+          ))}
+          <span key={`now-${current.key}`} className="fx-roll col-start-1 row-start-1">
             {current.label}
           </span>
         </span>

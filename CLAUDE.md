@@ -58,6 +58,10 @@ the PC.
 - User text only goes into SQL as a bound `$n` parameter.
 - Motion: `src/motion.css` and `src/components/motion/` are the same files in Dash and Lingo; change both. `Presence` (things that also animate out), `useGlide` (highlights), `useListMotion` (lists; `data-flip`, a `scene`, the list stays mounted when empty). Input never waits for an animation; reduced motion is kept just above 0 ms so `animationend` still fires.
 - Title bar: the native one, in the page's background (`titlebar.rs`, the same file in Dash, Lingo, Flashcards and Prep; Windows 11 only). The page sends the colour (`src/lib/titlebar.ts`), because only it knows its theme, and again whenever Windows switches light/dark.
+- Settings look like Prep's: tabs, a search across all of them, words left and control right. `src/components/SettingsKit.tsx`, `src/settings.css`, `src/lib/find.ts` and `src/lib/look.ts` are the same files in Dash and Lingo; the colours are `--set-*` in `index.css`. A new setting is a `Row` in a `Section` with a `tab`; give it `find` words when its name isn't what one would type.
+- Theme: Rust sets the window's own theme, and the pages only ask `prefers-color-scheme`. Animations off: `data-motion` on `<html>`, set by `followMotion` in each window.
+- Backups: `backup.rs` copies the list in use to `backups/` beside `dash.db` (`VACUUM INTO`), once a day and, on the first run of a version, before a window opens the list and migrates it. It deletes only files named like its own. Attachments are not in them.
+- Taskbar icon: Windows keeps the picture it stored for a program after an update replaced it, so the first run of a version asks it to read the new one (`taskicon.rs`, the same file in all five apps). `SHChangeNotify` or `WM_SETICON` alone did nothing; `SHUpdateImageW` did.
 - The big window is built when it is first shown, on its own thread (building one inside a command deadlocks on Windows); only the hotkey window exists from the start. Nothing that must run in the background may live in it.
 - Long lists draw 50 rows at a time (`src/components/motion/useDrawn.ts`, the same file in Dash and Lingo).
 - The quick-add window: Rust shows it blank (`quick-focus`), the page plays `card-in`; closing sends `quick-hide`, the page plays `card-out`, then calls `quick_closed` and only then does Rust hide it (600 ms fallback). Never call `win.hide()` on it directly. `useCardFit` sizes it: measure with `offsetHeight` (never `getBoundingClientRect`, which includes the entrance's transforms) and send sizes one at a time (`latestOnly`).
@@ -100,7 +104,7 @@ the repo or the vault), stored as repo secrets `TAURI_SIGNING_PRIVATE_KEY` /
 fails. Builds signed with another key are refused by installed apps, so losing
 it means everyone installs by hand once more.
 
-After it is published, point the 404canvas download page (404canvas.ch/projects/dash) at it: `C:\dev\404canvas\private\release-dash.json` (version, the three asset URLs, SHA-256 from the release's `.sha256` files), commit "release: Dash vX.Y.Z", push.
+The download page (404canvas.ch/projects/dash) shows the newest published release by itself.
 
 ## Only Michele can do
 - Keep the repo public (the update check and the updater read its releases

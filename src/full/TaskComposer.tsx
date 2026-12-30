@@ -136,6 +136,7 @@ export default function TaskComposer({ folders, scope }: Props) {
         <button
           type="button"
           onClick={() => setCalOpen((v) => !v)}
+          aria-haspopup="true"
           aria-expanded={calOpen}
           className={[
             "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-2 text-[13px]",

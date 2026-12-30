@@ -1,6 +1,6 @@
 [package]
 name = "dash"
-version = "1.5.0"
+version = "1.6.0"
 description = "Dash — quick-capture to-do app"
 authors = ["michi-121"]
 edition = "2021"
@@ -17,6 +17,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+# Only for the backups (backup.rs). The version tauri-plugin-sql uses, so it adds nothing.
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
