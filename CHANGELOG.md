@@ -2,6 +2,11 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.6.1] — 2026-12-31
+### Fixed
+- Settings no longer move sideways between tabs when one of them needs a scrollbar.
+- The app's icon is gone from the title bar, as it was meant to be.
+
 ## [1.6.0] — 2026-12-30
 ### Added
 - A backup of your list once a day and before each new version, with "Back up now" and the number to keep in Settings → Data. Attached files are not in it.
