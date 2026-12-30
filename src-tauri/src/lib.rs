@@ -1,9 +1,10 @@
 mod settings;
+mod titlebar;
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,7 @@ use serde_json::Value as Json;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::PageLoadEvent,
     AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
@@ -132,10 +134,11 @@ fn linked(app: &AppHandle) -> bool {
 /// WebView2 environment, which refuses windows asking for different options.
 /// wry's defaults, plus WebView2's occlusion throttling turned off: a panel
 /// shown over the main window was taken for covered and froze on the first
-/// frame of its entrance. Hidden windows are still throttled. Unused off
-/// Windows.
+/// frame of its entrance. Hidden windows are still throttled. No
+/// component downloads either (ad filter, speech recognition, some 40 MB per
+/// app): these windows show only the app's own pages. Unused off Windows.
 const BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows";
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-component-update";
 
 /// The app's own pages only. In dev that is the Vite server; in a build it is
 /// Tauri's asset protocol (tauri://localhost on macOS, http(s)://tauri.localhost
@@ -152,7 +155,10 @@ fn is_app_url(url: &Url) -> bool {
     }
 }
 
-fn build_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+fn build_main(
+    app: &AppHandle,
+    loaded: impl Fn() + Send + Sync + 'static,
+) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::App("index.html".into()))
         .title("Dash")
         .inner_size(900.0, 640.0)
@@ -162,6 +168,11 @@ fn build_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .visible(false)
         // Lets the notes panel take HTML5 file drops instead of the OS handler.
         .disable_drag_drop_handler()
+        .on_page_load(move |_, page| {
+            if page.event() == PageLoadEvent::Finished {
+                loaded();
+            }
+        })
         .additional_browser_args(BROWSER_ARGS)
         .on_navigation(|url| is_app_url(url))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
@@ -270,13 +281,39 @@ fn finish_close(app: &AppHandle, gen: u64) {
     }
 }
 
-/// Show and focus the full window (it exists but starts hidden).
+/// Show and focus the full window, loading it the first time: until it is asked
+/// for, a tray app has no use for the memory it takes. Closing only hides it.
+///
+/// On a thread of its own, because building a window from a command or an event
+/// handler deadlocks on Windows.
 fn show_main(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(MAIN_LABEL) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let app = app.clone();
+    thread::spawn(move || {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let win = match app.get_webview_window(MAIN_LABEL) {
+            Some(win) => win,
+            None => {
+                let (loaded, wait) = mpsc::channel();
+                match build_main(&app, move || {
+                    let _ = loaded.send(());
+                }) {
+                    Ok(win) => {
+                        // Shown once drawn, or after a moment all the same.
+                        let _ = wait.recv_timeout(Duration::from_secs(3));
+                        win
+                    }
+                    Err(e) => {
+                        eprintln!("could not open the window: {e}");
+                        return;
+                    }
+                }
+            }
+        };
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
-    }
+    });
 }
 
 // ---- Attachments -----------------------------------------------------------
@@ -1106,6 +1143,7 @@ pub fn run() {
             quick_closed,
             quick_is_open,
             open_main,
+            titlebar::tint_title_bar,
             get_settings,
             save_settings,
             adopt_settings,
@@ -1168,8 +1206,8 @@ pub fn run() {
                     .build()?,
             ));
 
-            // Windows first: the hotkey and tray below may show them at once.
-            build_main(handle)?;
+            // Before the hotkey and tray below, which may show it at once. The
+            // full window is loaded when it is first shown (`show_main`).
             build_quick(handle)?;
 
             // Registered here, before any webview has finished loading, so the

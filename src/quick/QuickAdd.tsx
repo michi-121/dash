@@ -17,6 +17,7 @@ import {
   NotesIcon,
   StarIcon,
 } from "../components/icons";
+import { useDue } from "../components/useDue";
 import { createTask, listFolders, reopen } from "../lib/db";
 import { onDbChanged, onTasksChanged } from "../lib/events";
 import { formatDue } from "../lib/date";
@@ -41,7 +42,7 @@ const delay = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export default function QuickAdd() {
   const [title, setTitle] = useState("");
-  const [due, setDue] = useState<string | null>(null);
+  const { title: named, due, pick: setDue, reset: resetDue } = useDue(title);
   const [folder, setFolder] = useState<number | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [panel, setPanel] = useState<Panel>(null);
@@ -70,7 +71,7 @@ export default function QuickAdd() {
 
   const reset = useCallback(() => {
     setTitle("");
-    setDue(null);
+    resetDue();
     setFolder(null);
     setImportant(false);
     setPanel(null);
@@ -78,7 +79,7 @@ export default function QuickAdd() {
     setNotesOpen(false);
     // Files the user attached but never saved a task for shouldn't pile up.
     files.reset(true);
-  }, [files.reset]);
+  }, [files.reset, resetDue]);
 
   // Rust has the page play its exit first. An open panel stays as it is until
   // the next show, or the card would change size on its way out.
@@ -155,14 +156,13 @@ export default function QuickAdd() {
   }, [added]);
 
   const send = useCallback(async () => {
-    const t = title.trim();
-    if (!t) {
+    if (!named) {
       focusInput();
       return;
     }
     try {
       await createTask({
-        title: t,
+        title: named,
         dueDate: due,
         folderId: folder,
         important,
@@ -177,7 +177,7 @@ export default function QuickAdd() {
     // clear the form, confirm the save, and refocus. Esc / click-away dismiss.
     // The folder sticks so a run of tasks all land in the same place.
     setTitle("");
-    setDue(null);
+    resetDue();
     setImportant(false);
     setPanel(null);
     setNotes("");
@@ -185,7 +185,7 @@ export default function QuickAdd() {
     files.reset(false);
     setAdded((n) => n + 1);
     focusInput();
-  }, [title, due, folder, important, notes, files.items, files.reset]);
+  }, [named, due, resetDue, folder, important, notes, files.items, files.reset]);
 
   const goHome = useCallback(async () => {
     await invoke("open_main");

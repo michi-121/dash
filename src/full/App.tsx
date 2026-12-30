@@ -1,7 +1,9 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CogIcon } from "../components/CogIcon";
 import { Presence } from "../components/motion/Presence";
 import { useGlide } from "../components/motion/useGlide";
+import { useDrawn } from "../components/motion/useDrawn";
 import { useListMotion } from "../components/motion/useListMotion";
 import {
   countTasks,
@@ -19,6 +21,7 @@ import {
 } from "../lib/db";
 import { onDbChanged, onTasksChanged } from "../lib/events";
 import { isLinked } from "../lib/link";
+import { keepSameTasks, matches } from "../lib/search";
 import { missedEntries, planWhatsNew, type ChangelogEntry } from "../lib/changelog";
 import { RELEASES } from "../lib/releases";
 import { adoptLegacySettings, getSettings, saveSettings } from "../lib/settings";
@@ -50,8 +53,10 @@ import {
   FolderIcon,
   InboxIcon,
   MenuIcon,
+  SearchIcon,
   XIcon,
 } from "../components/icons";
+import DeletedNotice from "./DeletedNotice";
 import FolderList from "./FolderList";
 import NotesPanel from "./NotesPanel";
 import SelectionBar from "./SelectionBar";
@@ -84,11 +89,28 @@ function keepIfSame<T>(prev: T, next: T): T {
 }
 
 export default function App() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  /** As read from the database; `tasks` below is what the list shows. */
+  const [stored, setStored] = useState<Task[]>([]);
   /** The folder and filter `tasks` is for, which lags behind a click. */
   const [scene, setScene] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
   useListMotion(listRef, scene);
+  /** What is searched for, in every folder and done or not; null while closed. */
+  const [query, setQuery] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const wanted = query?.trim() ?? "";
+  const searching = wanted !== "";
+  /** Deleted, but only from the list: the notice can still bring them back. */
+  const [deleted, setDeleted] = useState<Task[]>([]);
+  const deletedRef = useRef<Task[]>([]);
+  const tasks = useMemo(() => {
+    if (deleted.length === 0) return stored;
+    const gone = new Set(deleted.map((t) => t.id));
+    return stored.filter((t) => !gone.has(t.id));
+  }, [stored, deleted]);
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const { drawn, end } = useDrawn(tasks.length, scene);
   const filters = useGlide<HTMLDivElement>();
   /** The settings cog's one-tooth turn on hover is running. */
   const [cogTurning, setCogTurning] = useState(false);
@@ -128,23 +150,28 @@ export default function App() {
   const notesTask =
     notesId === null ? null : (tasks.find((t) => t.id === notesId) ?? null);
 
+  const lastAsked = useRef(0);
   const reload = useCallback(async () => {
+    const asked = ++lastAsked.current;
     try {
       const [t, f, c] = await Promise.all([
-        listTasks(filter, sort, scope),
+        wanted
+          ? listTasks("all", sort).then((all) => all.filter((t) => matches(t, wanted)))
+          : listTasks(filter, sort, scope),
         listFolders(),
         // Badges always count what's still to do, whatever the active filter.
         countTasks("active"),
       ]);
-      setTasks((prev) => keepIfSame(prev, t));
-      setScene(`${filter} ${scope}`);
+      if (asked !== lastAsked.current) return; // a newer read won
+      setStored((prev) => keepSameTasks(prev, t));
+      setScene(wanted ? `search ${wanted}` : `${filter} ${scope}`);
       setFolders((prev) => keepIfSame(prev, f));
       setFoldersLoaded(true);
       setCounts((prev) => keepIfSame(prev, c));
     } catch (err) {
       console.error("Failed to load tasks:", err);
     }
-  }, [filter, sort, scope]);
+  }, [filter, sort, scope, wanted]);
 
   // Rust applies the hotkey and the fullscreen-topmost watchdog itself at
   // startup; this window only carries 0.4.x settings over from localStorage,
@@ -232,7 +259,12 @@ export default function App() {
   // back to Dash always shows current data straight away.
   useEffect(() => {
     if (!linked) return;
-    const id = setInterval(() => void reload(), POLL_MS);
+    const win = getCurrentWindow();
+    // Nobody is looking while it is closed to the tray or minimised, and
+    // opening it again gives it the focus.
+    const id = setInterval(async () => {
+      if ((await win.isVisible()) && !(await win.isMinimized())) void reload();
+    }, POLL_MS);
     const onFocus = () => void reload();
     window.addEventListener("focus", onFocus);
     return () => {
@@ -278,7 +310,9 @@ export default function App() {
 
   // Supports shift-click range selection, using each task's position in the
   // currently rendered (filtered/sorted) list.
-  const toggleSelect = (id: number, index: number, e: React.MouseEvent) => {
+  const toggleSelect = useCallback((id: number, e: React.MouseEvent) => {
+    const tasks = tasksRef.current;
+    const index = tasks.findIndex((t) => t.id === id);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (e.shiftKey && lastSelectedIndex.current !== null) {
@@ -292,7 +326,73 @@ export default function App() {
       return next;
     });
     lastSelectedIndex.current = index;
-  };
+  }, []);
+
+  // ---- Deleting, with a way back ----
+  // A deleted task only leaves the list. It is deleted for good, with its
+  // files, when the notice goes; quitting before that keeps it.
+
+  const deleteForGood = useCallback(() => {
+    const gone = deletedRef.current;
+    if (gone.length === 0) return;
+    deletedRef.current = [];
+    void (async () => {
+      for (const t of gone) {
+        await deleteTask(t.id).catch((err) => console.error("Failed to delete a task:", err));
+      }
+      await reload();
+      // Not before the list has been read without them, or they would flash up.
+      setDeleted((now) => now.filter((t) => !gone.includes(t)));
+    })();
+  }, [reload]);
+
+  const remove = useCallback((task: Task) => {
+    deletedRef.current = [...deletedRef.current, task];
+    setDeleted((now) => [...now, task]);
+  }, []);
+
+  const undoDelete = useCallback(() => {
+    const back = deletedRef.current;
+    deletedRef.current = [];
+    setDeleted((now) => now.filter((t) => !back.includes(t)));
+  }, []);
+
+  /** To do, as the badges count it, without what was just deleted. */
+  const shownCounts = useMemo(() => {
+    const gone = deleted.filter((t) => !t.completed && stored.some((s) => s.id === t.id));
+    if (gone.length === 0) return counts;
+    const next = { ...counts, byFolder: { ...counts.byFolder } };
+    for (const t of gone) {
+      next.all--;
+      if (t.folderId === null) next.unfiled--;
+      else if (next.byFolder[t.folderId]) next.byFolder[t.folderId]--;
+    }
+    return next;
+  }, [counts, deleted, stored]);
+
+  const toggleNotes = useCallback(
+    (id: number) => setNotesId((open) => (open === id ? null : id)),
+    [],
+  );
+
+  // ---- Search ----
+
+  const openSearch = useCallback(() => {
+    setQuery((q) => q ?? "");
+    requestAnimationFrame(() => searchRef.current?.select());
+  }, []);
+
+  useEffect(() => {
+    if (view !== "home") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openSearch();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, openSearch]);
 
   const moveSelected = async (folderId: number | null) => {
     await moveTasks([...selectedIds], folderId);
@@ -338,9 +438,12 @@ export default function App() {
               open={navOpen}
               onClose={() => setNavOpen(false)}
               folders={folders}
-              counts={counts}
+              counts={shownCounts}
               scope={scope}
-              onSelect={setScope}
+              onSelect={(s) => {
+                setQuery(null);
+                setScope(s);
+              }}
               onCreate={(name) => void createFolder(name)}
               onRename={(id, name) => void renameFolder(id, name)}
               onDelete={(id) => void removeFolder(id)}
@@ -364,10 +467,10 @@ export default function App() {
                 <div className="min-w-0 leading-tight">
                   <h1 className="truncate text-lg font-medium">Dash</h1>
                   <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-                    <span key={counts.all} className="fx-roll">
-                      {counts.all === 0
+                    <span key={shownCounts.all} className="fx-roll">
+                      {shownCounts.all === 0
                         ? "All clear"
-                        : `${counts.all} task${counts.all === 1 ? "" : "s"} to go`}
+                        : `${shownCounts.all} task${shownCounts.all === 1 ? "" : "s"} to go`}
                     </span>
                     {linked ? " · shared" : ""}
                   </p>
@@ -377,6 +480,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setNotesId(null);
+                    // Sharing can be switched there, to another list.
+                    deleteForGood();
                     setView("settings");
                   }}
                   onPointerEnter={() => setCogTurning(true)}
@@ -472,9 +577,29 @@ export default function App() {
               </Presence>
 
               <div className="flex items-center gap-2 px-4 pb-3 sm:px-6">
+                {query !== null && (
+                  <div className="fx-appear surface flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 focus-within:border-neutral-900/30 dark:focus-within:border-white/30">
+                    <SearchIcon className="shrink-0 text-[14px] text-neutral-400" />
+                    <input
+                      ref={searchRef}
+                      value={query}
+                      autoFocus
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape") return;
+                        e.stopPropagation();
+                        setQuery(null);
+                      }}
+                      placeholder="Search all tasks and notes"
+                      aria-label="Search all tasks and notes"
+                      className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
+                    />
+                  </div>
+                )}
+                {/* Hidden, not taken away, so the highlight keeps its place. */}
                 <div
                   ref={filters.box}
-                  className="relative flex min-w-0 rounded-lg bg-neutral-900/[0.06] p-0.5 dark:bg-white/[0.07]"
+                  className={`relative min-w-0 rounded-lg bg-neutral-900/[0.06] p-0.5 dark:bg-white/[0.07] ${query === null ? "flex" : "hidden"}`}
                 >
                   <span
                     ref={filters.mark}
@@ -501,6 +626,24 @@ export default function App() {
                 </div>
 
                 <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => (query === null ? openSearch() : setQuery(null))}
+                    title={query === null ? "Search (Ctrl+F)" : "Close search"}
+                    aria-pressed={query !== null}
+                    className={[
+                      "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                      query !== null
+                        ? "accent"
+                        : "text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100",
+                    ].join(" ")}
+                  >
+                    {query === null ? (
+                      <SearchIcon key="search" className="text-[15px]" />
+                    ) : (
+                      <XIcon key="x" className="fx-land text-[15px]" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
@@ -557,41 +700,43 @@ export default function App() {
 
               <main className="tidy-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-8 pt-1 sm:px-6">
                 {tasks.length === 0 && foldersLoaded && (
-                  <EmptyState key={`${filter} ${scope}`} filter={filter} scope={scope} />
+                  <EmptyState
+                    key={searching ? "search" : `${filter} ${scope}`}
+                    filter={filter}
+                    scope={scope}
+                    searching={searching}
+                  />
                 )}
                 {/* Mounted even when empty: the last task leaves from it. */}
                 <ul
                   ref={listRef}
                   className={`relative space-y-2${tasks.length === 0 ? " -order-1" : ""}`}
                 >
-                    {tasks.map((task, index) => (
+                    {tasks.slice(0, drawn).map((task) => (
                       <TaskRow
                         key={task.id}
                         task={task}
                         folders={folders}
                         selectable={selectMode}
                         selected={selectedIds.has(task.id)}
-                        onSelectToggle={(e) => toggleSelect(task.id, index, e)}
-                        onToggle={(completed) =>
-                          void setCompleted(task.id, completed)
-                        }
-                        onImportant={(important) =>
-                          void setImportant(task.id, important)
-                        }
-                        onSave={(fields) => void updateTask(task.id, fields)}
-                        onDelete={() => void deleteTask(task.id)}
+                        onSelectToggle={toggleSelect}
+                        onToggle={setCompleted}
+                        onImportant={setImportant}
+                        onSave={updateTask}
+                        onDelete={remove}
                         notesOpen={notesId === task.id}
-                        onToggleNotes={() =>
-                          setNotesId((id) => (id === task.id ? null : task.id))
-                        }
+                        onToggleNotes={toggleNotes}
                       />
                     ))}
                 </ul>
+                <div ref={end} aria-hidden />
               </main>
             </div>
           </>
         )}
       </div>
+
+      <DeletedNotice tasks={deleted} onUndo={undoDelete} onDone={deleteForGood} />
 
       {/* Scrim behind the notes drawer; only below `lg`, where it overlays the list. */}
       <Presence
@@ -664,9 +809,22 @@ function SettingsView({ onBack }: { onBack: () => void }) {
   );
 }
 
-function EmptyState({ filter, scope }: { filter: Filter; scope: FolderScope }) {
-  const copy =
-    scope !== "all" && filter === "all"
+function EmptyState({
+  filter,
+  scope,
+  searching,
+}: {
+  filter: Filter;
+  scope: FolderScope;
+  searching: boolean;
+}) {
+  const copy = searching
+    ? {
+        title: "Nothing found",
+        sub: "No task, note or file name has all of these words.",
+        Icon: SearchIcon,
+      }
+    :    scope !== "all" && filter === "all"
       ? {
           title: scope === "unfiled" ? "Nothing unfiled" : "This folder is empty",
           sub:

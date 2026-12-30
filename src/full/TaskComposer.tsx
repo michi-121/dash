@@ -8,6 +8,7 @@ import Calendar from "../components/Calendar";
 import FolderPicker from "../components/FolderPicker";
 import { Presence } from "../components/motion/Presence";
 import { CalendarIcon, PlusIcon, NotesIcon, StarIcon } from "../components/icons";
+import { useDue } from "../components/useDue";
 import { createTask } from "../lib/db";
 import { formatDue } from "../lib/date";
 import type { Folder, FolderScope } from "../lib/types";
@@ -25,7 +26,7 @@ interface Props {
  */
 export default function TaskComposer({ folders, scope }: Props) {
   const [title, setTitle] = useState("");
-  const [due, setDue] = useState<string | null>(null);
+  const { title: named, due, pick: setDue, reset: resetDue } = useDue(title);
   const [important, setImportant] = useState(false);
   const [notes, setNotes] = useState("");
   const [notesOpen, setNotesOpen] = useState(false);
@@ -68,14 +69,13 @@ export default function TaskComposer({ folders, scope }: Props) {
   }, [calOpen]);
 
   const add = useCallback(async () => {
-    const t = title.trim();
-    if (!t) {
+    if (!named) {
       inputRef.current?.focus();
       return;
     }
     try {
       await createTask({
-        title: t,
+        title: named,
         dueDate: due,
         folderId: target,
         important,
@@ -87,14 +87,14 @@ export default function TaskComposer({ folders, scope }: Props) {
       return;
     }
     setTitle("");
-    setDue(null);
+    resetDue();
     setImportant(false);
     setNotes("");
     setNotesOpen(false);
     files.reset(false);
     setCalOpen(false);
     inputRef.current?.focus();
-  }, [title, due, target, important, notes, files.items, files.reset]);
+  }, [named, due, resetDue, target, important, notes, files.items, files.reset]);
 
   // Lifted above the task list, whose rows are layers of their own while they
   // move and would cover the popovers.

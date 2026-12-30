@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Calendar from "../components/Calendar";
 import { FolderSelect, folderLabel } from "../components/FolderPicker";
 import { Presence } from "../components/motion/Presence";
@@ -20,18 +20,18 @@ interface Props {
   /** True while the list is in multi-select mode — swaps the row's click target to selection. */
   selectable: boolean;
   selected: boolean;
-  onSelectToggle: (e: React.MouseEvent) => void;
-  onToggle: (completed: boolean) => void;
-  onImportant: (important: boolean) => void;
-  onSave: (fields: {
-    title: string;
-    dueDate: string | null;
-    folderId: number | null;
-  }) => void;
-  onDelete: () => void;
+  // The same functions on every render, or every row is drawn again.
+  onSelectToggle: (id: number, e: React.MouseEvent) => void;
+  onToggle: (id: number, completed: boolean) => void;
+  onImportant: (id: number, important: boolean) => void;
+  onSave: (
+    id: number,
+    fields: { title: string; dueDate: string | null; folderId: number | null },
+  ) => void;
+  onDelete: (task: Task) => void;
   /** True while this task's notes are open in the sidebar. */
   notesOpen: boolean;
-  onToggleNotes: () => void;
+  onToggleNotes: (id: number) => void;
 }
 
 /** How long a click on the circle may show before the list agrees with it. */
@@ -40,7 +40,7 @@ const TICK_MAX_MS = 1500;
 /** Which inline panel the editor has open below its controls, if any. */
 type Panel = "date" | "folder" | null;
 
-export default function TaskRow({
+export default memo(function TaskRow({
   task,
   folders,
   selectable,
@@ -81,7 +81,7 @@ export default function TaskRow({
   const commit = () => {
     const t = title.trim();
     if (!t) return;
-    onSave({ title: t, dueDate: due, folderId: folder });
+    onSave(task.id, { title: t, dueDate: due, folderId: folder });
     setEditing(false);
     setPanel(null);
   };
@@ -180,7 +180,7 @@ export default function TaskRow({
               sidebar without touching the pending title/date/folder edit. */}
           <button
             type="button"
-            onClick={onToggleNotes}
+            onClick={() => onToggleNotes(task.id)}
             className={[
               "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px]",
               notePreview || notesOpen
@@ -258,7 +258,7 @@ export default function TaskRow({
       {selectable && (
         <button
           type="button"
-          onClick={onSelectToggle}
+          onClick={(e) => onSelectToggle(task.id, e)}
           title={selected ? "Deselect" : "Select"}
           className={[
             "fx-land flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
@@ -275,7 +275,7 @@ export default function TaskRow({
         type="button"
         onClick={() => {
           setTicked(!done);
-          onToggle(!done);
+          onToggle(task.id, !done);
         }}
         data-ticked={ticked ?? undefined}
         title={done ? "Mark active" : "Mark done"}
@@ -303,7 +303,7 @@ export default function TaskRow({
 
       <button
         type="button"
-        onClick={(e) => (selectable ? onSelectToggle(e) : beginEdit())}
+        onClick={(e) => (selectable ? onSelectToggle(task.id, e) : beginEdit())}
         className="no-press min-w-0 flex-1 text-left"
         title={selectable ? "Click to select" : "Click to edit"}
       >
@@ -322,7 +322,7 @@ export default function TaskRow({
             {task.dueDate && (
               <span
                 className={[
-                  "inline-flex items-center gap-1",
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap",
                   overdue
                     ? "text-red-600 dark:text-red-400"
                     : "text-neutral-400 dark:text-neutral-500",
@@ -358,7 +358,7 @@ export default function TaskRow({
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          onClick={onToggleNotes}
+          onClick={() => onToggleNotes(task.id)}
           title={notesOpen ? "Close notes" : notePreview ? "Open notes" : "Add notes"}
           aria-pressed={notesOpen}
           className={[
@@ -373,7 +373,7 @@ export default function TaskRow({
 
         <button
           type="button"
-          onClick={onDelete}
+          onClick={() => onDelete(task)}
           title="Delete task"
           className="rounded-md p-2 text-neutral-400 opacity-0 transition-colors hover:bg-neutral-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-red-400"
         >
@@ -383,7 +383,7 @@ export default function TaskRow({
         {/* Last, so the stars of important tasks line up at the edge. */}
         <button
           type="button"
-          onClick={() => onImportant(!task.important)}
+          onClick={() => onImportant(task.id, !task.important)}
           title={task.important ? "Not important" : "Mark important"}
           aria-label="Important"
           aria-pressed={task.important}
@@ -404,4 +404,4 @@ export default function TaskRow({
       </div>
     </li>
   );
-}
+});

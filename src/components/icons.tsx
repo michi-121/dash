@@ -27,6 +27,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Search,
   Settings,
   Star,
   StickyNote,
@@ -51,6 +52,7 @@ export const ArrowRightIcon = icon(ArrowRight);
 export const ChevronLeft = icon(ChevronLeftGlyph);
 export const ChevronRight = icon(ChevronRightGlyph);
 export const ChevronDown = icon(ChevronDownGlyph);
+export const SearchIcon = icon(Search);
 export const SortIcon = icon(ArrowDownWideNarrow);
 export const CheckIcon = icon(Check);
 export const KeyboardIcon = icon(Keyboard);

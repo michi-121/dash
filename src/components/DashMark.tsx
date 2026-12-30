@@ -1,43 +1,28 @@
-import { useId } from "react";
-
 interface Props {
-  /** Sizes the mark — it fills its box, so `h-9 w-9` is all a call site needs. */
+  /** Sizes the mark: it fills its box, so `h-9 w-9` is all a call site needs. */
   className?: string;
 }
 
 /**
- * The Dash brand mark: the dark tile with its two-stroke check, drawn at the
- * same proportions as the shipped app icon (`public/icon.svg` → `app-icon.png`
- * → `src-tauri/icons/`) so the in-app badge and the taskbar/tray icon read as
- * the same object.
- *
- * The tile stays dark in both themes, matching the icon rather than the
- * surrounding surface.
+ * The app icon (`app-icon.svg`, also `public/icon.svg`), drawn to the edge of
+ * its tile. Dark in both themes, like the icon.
  */
 export default function DashMark({ className }: Props) {
-  // Two marks on one page would otherwise share gradient ids.
-  const uid = useId();
-  const tile = `dash-tile-${uid}`;
-  const edge = `dash-edge-${uid}`;
-
   return (
-    <svg viewBox="0 0 256 256" className={className} role="img" aria-label="Dash">
-      <defs>
-        <linearGradient id={tile} gradientUnits="userSpaceOnUse" x1="71.9" y1="-26.2" x2="184.1" y2="282.2">
-          <stop offset="0" stopColor="#1c1c1f" />
-          <stop offset="1" stopColor="#0e0e10" />
-        </linearGradient>
-        <linearGradient id={edge} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="110">
-          <stop offset="0" stopColor="#fff" stopOpacity=".10" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect width="256" height="256" rx="58" fill={`url(#${tile})`} />
-      <rect x=".5" y=".5" width="255" height="255" rx="57.5" fill="none" stroke={`url(#${edge})`} />
-      <g fill="none" strokeWidth="18" strokeLinecap="round">
-        <path stroke="#6a6a72" d="M92 140.6 111.8 160.4" />
-        <path stroke="#f2f2f4" d="M122.2 149.2 164 95.6" />
-      </g>
+    <svg
+      viewBox="8 8 240 240"
+      className={className}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label="Dash"
+    >
+      <rect x="8" y="8" width="240" height="240" rx="56" fill="#1E1D1F" />
+      <rect x="11" y="11" width="234" height="234" rx="53" stroke="#39373A" strokeWidth="6" />
+      <path stroke="#A8705A" strokeWidth="18" d="M58 92L74 108L102 74" />
+      <path stroke="#E6E1DC" strokeWidth="18" d="M132 92H198M132 164H198" />
+      <rect x="60" y="146" width="36" height="36" rx="10" stroke="#E6E1DC" strokeWidth="18" />
     </svg>
   );
 }

@@ -2,6 +2,17 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.5.0] — 2026-12-30
+### Added
+- Type a day with the task, in English or German: "Pay the rent friday" or "Miete zahlen morgen" sets the due date.
+- Search all tasks and notes with Ctrl+F or the magnifying glass.
+- Deleting a task can be undone for a few seconds.
+### Changed
+- A new icon.
+- On Windows 11 the title bar has the app's own colour, light or dark, without the icon and name.
+- Long lists open and tick faster, and Dash uses less memory while its window is closed.
+- Uses less disk space: browser parts it never needed are no longer downloaded.
+
 ## [1.4.0] — 2026-12-30
 ### Added
 - Mark a task as important with the star, in the list or while adding it (also in quick-add). Important tasks stay at the top of every list and folder until they are done.

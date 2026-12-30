@@ -14,7 +14,8 @@ same shape: `C:\dev\flashcards`, `C:\dev\lingo`.
 - `cargo test --manifest-path src-tauri/Cargo.toml` Rust unit tests (needs
   `dist/` to exist; `mkdir dist` if missing).
 - `npm run tauri:build` local installer in `src-tauri/target/release/bundle/`.
-- Icon: `npx tauri icon app-icon.png`, then delete everything in
+- Icon: drawn in `app-icon.svg` (the same in `public/icon.svg` and
+  `src/components/DashMark.tsx`): `npx tauri icon app-icon.svg`, then delete everything in
   `src-tauri/icons/` except the five files `tauri.conf.json` lists.
 
 ## Testing without touching real data
@@ -56,6 +57,9 @@ the PC.
   content.
 - User text only goes into SQL as a bound `$n` parameter.
 - Motion: `src/motion.css` and `src/components/motion/` are the same files in Dash and Lingo; change both. `Presence` (things that also animate out), `useGlide` (highlights), `useListMotion` (lists; `data-flip`, a `scene`, the list stays mounted when empty). Input never waits for an animation; reduced motion is kept just above 0 ms so `animationend` still fires.
+- Title bar: the native one, in the page's background (`titlebar.rs`, the same file in Dash, Lingo, Flashcards and Prep; Windows 11 only). The page sends the colour (`src/lib/titlebar.ts`), because only it knows its theme, and again whenever Windows switches light/dark.
+- The big window is built when it is first shown, on its own thread (building one inside a command deadlocks on Windows); only the hotkey window exists from the start. Nothing that must run in the background may live in it.
+- Long lists draw 50 rows at a time (`src/components/motion/useDrawn.ts`, the same file in Dash and Lingo).
 - The quick-add window: Rust shows it blank (`quick-focus`), the page plays `card-in`; closing sends `quick-hide`, the page plays `card-out`, then calls `quick_closed` and only then does Rust hide it (600 ms fallback). Never call `win.hide()` on it directly. `useCardFit` sizes it: measure with `offsetHeight` (never `getBoundingClientRect`, which includes the entrance's transforms) and send sizes one at a time (`latestOnly`).
 - Look: IBM Plex Sans (Windows' system font has no real 500, so `font-medium` drew as semibold). Flat surfaces, no gradients, inner rings, glass or ALL-CAPS titles.
 - The UI never names a URL or a file path for Rust: links go through
