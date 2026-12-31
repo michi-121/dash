@@ -2,6 +2,12 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.6.2] — 2026-12-31
+### Changed
+- Scrollbars are slim and rounded, the same in all windows and in the app's colours.
+### Fixed
+- "Due date" and the other buttons that open a menu no longer seem to nudge when pressed: their words were drawn softer for a moment.
+
 ## [1.6.1] — 2026-12-31
 ### Fixed
 - Settings no longer move sideways between tabs when one of them needs a scrollbar.
