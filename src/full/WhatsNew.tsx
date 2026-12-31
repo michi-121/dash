@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { ChangelogEntry, ChangelogSection } from "../lib/changelog";
+import { RELEASES } from "../lib/releases";
 import { ChevronRight } from "../components/icons";
 import { Presence } from "../components/motion/Presence";
 
@@ -64,10 +65,11 @@ export default function WhatsNew({ version, entries, more, onDone }: Props) {
  * before it is installed (notice and Settings). With one version, just its
  * changes (the title around it names it); with several, the newest open and
  * the rest folded to a line each.
+ * With `installed` it is the history: all folded, that version marked.
  */
-export function ReleaseEntries({ entries }: { entries: ChangelogEntry[] }) {
-  const [open, setOpen] = useState<Set<string>>(() => new Set(entries.slice(0, 1).map((e) => e.version)));
-  if (entries.length === 1) return <ChangeSections sections={entries[0].sections} />;
+export function ReleaseEntries({ entries, installed }: { entries: ChangelogEntry[]; installed?: string }) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set(entries.slice(0, installed === undefined ? 1 : 0).map((e) => e.version)));
+  if (entries.length === 1 && installed === undefined) return <ChangeSections sections={entries[0].sections} />;
   return (
     <div className="divide-y divide-neutral-200/80 dark:divide-neutral-800">
       {entries.map((entry) => {
@@ -97,6 +99,11 @@ export function ReleaseEntries({ entries }: { entries: ChangelogEntry[] }) {
               {entry.date && (
                 <span className="text-[12px] text-neutral-400 dark:text-neutral-500">{formatDate(entry.date)}</span>
               )}
+              {entry.version === installed && (
+                <span className="rounded-md bg-neutral-900/[0.06] px-1.5 text-[11.5px] leading-5 text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                  Installed
+                </span>
+              )}
               {!isOpen && (
                 <span className="ml-auto text-[12px] text-neutral-400 dark:text-neutral-500">
                   {count === 1 ? "1 change" : `${count} changes`}
@@ -112,6 +119,21 @@ export function ReleaseEntries({ entries }: { entries: ChangelogEntry[] }) {
         );
       })}
     </div>
+  );
+}
+
+/** Every release so far, in Settings beside the update check: a line each that opens. */
+export function ReleaseHistory({ version }: { version: string }) {
+  return (
+    <section aria-labelledby="history-title" className="min-w-0 flex-1">
+      <h3 id="history-title">
+        Release history
+      </h3>
+      <p className="mt-0.5 text-[12.5px] text-neutral-500 dark:text-neutral-400">What each version brought, newest first.</p>
+      <div className="tidy-scroll mt-2 max-h-72 overflow-y-auto pr-1">
+        <ReleaseEntries entries={RELEASES} installed={version} />
+      </div>
+    </section>
   );
 }
 

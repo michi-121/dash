@@ -151,7 +151,7 @@ export default function TaskComposer({ folders, scope }: Props) {
 
         <Presence
           when={calOpen}
-          motion="pop"
+          motion="drop"
           className="absolute right-0 z-20 mt-2 w-[280px]"
         >
           <Calendar

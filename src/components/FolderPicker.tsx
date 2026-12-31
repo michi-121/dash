@@ -132,7 +132,7 @@ export default function FolderPicker({
 
       <Presence
         when={open}
-        motion="pop"
+        motion="drop"
         className={`absolute z-20 mt-2 w-[200px] ${align === "right" ? "right-0" : "left-0"}`}
       >
         <FolderSelect

@@ -2,6 +2,12 @@
 
 All notable changes to Dash. Versions from 0.4.0 on match the GitHub releases.
 
+## [1.7.0] — 2026-12-31
+### Added
+- Settings has the release history beside the update check: every version so far, each opening to what it brought.
+### Fixed
+- Lists that drop down from a button unroll with their words standing still. Before, the words slid down, or up on closing, and looked bolder for a moment.
+
 ## [1.6.2] — 2026-12-31
 ### Changed
 - Scrollbars are slim and rounded, the same in all windows and in the app's colours.

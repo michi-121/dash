@@ -78,7 +78,7 @@ export default function SelectionBar({
 
           <Presence
             when={open}
-            motion="pop"
+            motion="drop"
             className="absolute right-0 z-30 mt-1.5 w-[200px]"
           >
             <FolderSelect

@@ -60,7 +60,7 @@ export default function SortMenu({ value, onChange }: Props) {
               {o.label}
             </span>
           ))}
-          <span key={`now-${current.key}`} className="fx-roll col-start-1 row-start-1">
+          <span className="col-start-1 row-start-1">
             {current.label}
           </span>
         </span>
@@ -74,7 +74,7 @@ export default function SortMenu({ value, onChange }: Props) {
 
       <Presence
         when={open}
-        motion="pop"
+        motion="drop"
         className="float absolute right-0 z-30 mt-1.5 min-w-[150px] overflow-hidden rounded-xl p-1"
       >
           {OPTIONS.map((o) => {

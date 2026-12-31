@@ -30,7 +30,7 @@ import {
   type SettingsPatch,
 } from "../lib/settings";
 import { missedEntries, type ChangelogEntry } from "../lib/changelog";
-import { ReleaseEntries } from "./WhatsNew";
+import { ReleaseEntries, ReleaseHistory } from "./WhatsNew";
 import {
   appVersion,
   checkUpdate,
@@ -611,6 +611,9 @@ function Updates() {
           </section>
         </Block>
       )}
+      <Block find="release history changelog what's new older versions">
+        <ReleaseHistory version={version ?? ""} />
+      </Block>
     </>
   );
 }
